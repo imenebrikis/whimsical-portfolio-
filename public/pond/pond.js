@@ -85,23 +85,28 @@ ${NOISE}
 uniform float uScroll, uHalfW; uniform vec4 uPath;
 #define PW (px - vec2(0., uScroll))                      // screen → page coords (y up), so the water scrolls with the page
 #define TW(v) ((v) - vec2(0., uScroll))
-#define GLINT (.55*(1. + 1.6*m))
+#define GLINT (.55*(1. + 1.5*m))
 // the stream's centre line, in page px (y down): x(y) = cx + A cos(pi (y - y0) / D);  uPath = (cx, A, D, y0)
 float pathX(float y){ return uPath.x + uPath.y*cos(3.14159265*(y - uPath.w)/uPath.z); }
 float pathDX(float y){ return -uPath.y*3.14159265/uPath.z*sin(3.14159265*(y - uPath.w)/uPath.z); }
-// the stream's surface height: long streaks carried downstream, plus a swirl of rings on the outside of each bend
+// the stream's surface height: the same water, only moving. Short wandering riffles carried downstream in patches
+// (choppy stretches, calm glides between), small eddies shed along both banks, and a swirl on the outside of each bend
 float flowH(vec2 w, float t){
-  float dx = pathDX(w.y), a = (w.x - pathX(w.y)) * inversesqrt(1. + dx*dx);
-  vec2 q = vec2(a/15., (w.y - t*42.)/80.);
-  float h1 = n(q + vec2(0., 1.4*n(q*.45 + 3.1)));
-  float h2 = n(q*vec2(2.3, 1.6) + vec2(7.3, -t*.35));
+  float dx = pathDX(w.y), a = (w.x - pathX(w.y)) * inversesqrt(1. + dx*dx), y = w.y - t*42.;
+  vec2 q = vec2(a/17. + 1.3*n(vec2(a/70., y/120.) + 3.1), y/50.);   // ridges meander and break instead of running parallel
+  float h1 = n(q);
+  float h2 = n(q*vec2(2.1, 1.7) + vec2(7.3, -t*.5));
+  float env = smoothstep(.2, .62, n(vec2(a/85., y/230.) + 11.7)) * (1. - .45*smoothstep(.15, 1., abs(a)/uHalfW));
+  float ey = w.y - t*21., k = floor(ey/95.), sd = a < 0. ? -1. : 1., hk = h(vec2(k, sd));
+  float er = length(vec2(a, ey) - vec2(sd*uHalfW*(.72 + .2*hk), (k + .3 + .4*h(vec2(sd, k)))*95.));
+  float eddy = sin(er*.42 - t*3. + hk*6.) * smoothstep(26., 8., er) * smoothstep(1., 6., er) * step(.35, hk);
   float i = floor((w.y - uPath.w)/uPath.z + .5), yi = uPath.w + i*uPath.z;
   float side = mod(i, 2.) < .5 ? 1. : -1.;               // which way this bend bulges
   float r = length(w - vec2(pathX(yi) + side*uHalfW*.5, yi));
   float swirl = sin(r*.16 - t*1.8) * smoothstep(uHalfW*1.8, uHalfW*.35, r) * smoothstep(uHalfW*.06, uHalfW*.3, r)
               * step(-.5, i)                             // bends from the first stop on (none behind the heading)
               * smoothstep(-.1*uHalfW, .45*uHalfW, a*side); // arcs on the bend's outer side, clear of the koi's line
-  return h1 + .45*h2 + .8*swirl;
+  return (h1 + .45*h2)*env + .55*eddy + .8*swirl;
 }
 #else
 #define PW px
@@ -147,12 +152,12 @@ void main(){
   vec2 w = vec2(px.x, uScroll + uRes.y - px.y);                          // page px, y down
   float dx0 = pathDX(w.y), across = (w.x - pathX(w.y)) * inversesqrt(1. + dx0*dx0);
   float bank = uHalfW * (1. + .35*(n(w*.006) - .5));                      // an irregular, soft bank
-  float m = 1. - smoothstep(bank*.45, bank*1.1, abs(across));
+  float m = 1. - smoothstep(bank*.3, bank*1.25, abs(across));
   vec2 fs = vec2(0);
   if(m > .001){
     float h0 = flowH(w, uT);
     fs = vec2(flowH(w + vec2(1.5, 0.), uT) - h0, h0 - flowH(w + vec2(0., 1.5), uT)) / 1.5;   // y up, like g
-    slope += fs * .5 * m;
+    slope += fs * .6 * m;
   }
 #endif
   // refraction: the floor seen through the moving surface, a touch softer where it's steep
@@ -161,11 +166,16 @@ void main(){
   vec3 col = .4*texture(uScene, ruv).rgb + .15*(texture(uScene, ruv + vec2(bo.x,0)).rgb + texture(uScene, ruv - vec2(bo.x,0)).rgb
            + texture(uScene, ruv + vec2(0,bo.y)).rgb + texture(uScene, ruv - vec2(0,bo.y)).rgb);
   // the net of light on the floor
-  float light = threads(TW(ruv*uRes)/170., uT*.5);
+  vec2 tp = TW(ruv*uRes);
 #ifdef STREAM
-  // in the current the light net is drawn out along the flow and carried downstream
-  if(m > .001) light = mix(light, 1.1*threads(vec2(across/95., (w.y - uT*34.)/250.), uT*.8), m);
-  col = mix(col, col*vec3(.84,.9,.97), m*.7);      // the channel runs deeper, so the white koi stands out against it
+  // in the current it is the same net, pulled about by the riffles as they are carried downstream (no seam at the banks)
+  // (pushed mostly along the flow, so its cells look drawn out downstream)
+  if(m > .001){ vec2 tg = vec2(dx0, -1.) * inversesqrt(1. + dx0*dx0), fq = vec2(across/60., (w.y - uT*42.)/90.);
+    tp += m * (tg*46.*(n(fq) - .5) + vec2(-tg.y, tg.x)*16.*(n(fq + vec2(5.2, 1.7)) - .5)); }
+#endif
+  float light = threads(tp/170., uT*.5);
+#ifdef STREAM
+  col = mix(col, col*vec3(.84,.9,.97), m*.7);      // the channel runs a little deeper, so the white koi stands out against it
 #endif
   col += vec3(.9,.95,1.) * light * .045;
   // the koi swim nearer the surface: ripples bend them ~40% as much as the floor (the swell ~60%), so they stay crisp
@@ -182,7 +192,7 @@ void main(){
   vec2 sun = normalize(vec2(-.45, .55));
   col *= 1. + clamp(dot(-g, sun)*.008, -.12, .2);
 #ifdef STREAM
-  col *= 1. + clamp(dot(-fs, sun)*1.6, -.09, .13) * m;                     // the streaks and swirl rings catch the light
+  col *= 1. + clamp(dot(-fs, sun)*2.1, -.1, .15) * m;                      // the riffles, eddies and swirl rings catch the light
 #endif
   // a faint sheen of sky sliding over the surface, torn by the ripples
   float sky = n((PW + slope*400.)*vec2(.0025,.006) + vec2(uT*.03, -uT*.01));
@@ -342,7 +352,7 @@ export function createPond(canvas, { stream = false } = {}) {
   function buildMesh(k, L, Hh) {
     const v = k.verts, ds = L / SEG, b = k.bank;
     k.L = L;
-    const amp = .3 + .2*Math.min(1, k.sp / (L*.2)) + .25*k.burst;
+    const amp = (.3 + .2*Math.min(1, k.sp / (L*.2)) + .25*k.burst) * (k.beat ?? 1);   // k.beat: a page may calm the tail beat
     let px = k.x + Math.cos(k.a)*L*.38, py = k.y + Math.sin(k.a)*L*.38;
     for (let i = 0; i <= SEG; i++) {
       const u = i / SEG;
