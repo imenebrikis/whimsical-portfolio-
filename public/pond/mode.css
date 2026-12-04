@@ -1,0 +1,52 @@
+/* The page's colours in each of the pond's modes (day, night, and rose quartz over either), shared by every page. They are
+   registered so they fade with the water (2 s; at once with reduced motion). Day is exactly the colours the pages always had. */
+@property --ink      { syntax: '<color>'; inherits: true; initial-value: #2c3a4b; }   /* text */
+@property --name-a   { syntax: '<color>'; inherits: true; initial-value: #1B2A4A; }   /* the italic name's gradient: ends … */
+@property --name-b   { syntax: '<color>'; inherits: true; initial-value: #4677AE; }   /* … and middle */
+@property --soft     { syntax: '<number>'; inherits: true; initial-value: .86; }      /* the quieter lines */
+@property --halo     { syntax: '<color>'; inherits: true; initial-value: rgba(6,12,28,0); }   /* behind light text, by night */
+@property --pill-ink { syntax: '<color>'; inherits: true; initial-value: #24323f; }
+@property --pill-bg  { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,.32); }
+@property --pill-bg-h { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,.5); }
+@property --pill-drop { syntax: '<color>'; inherits: true; initial-value: rgba(30,50,80,.14); }
+@property --pill-hi  { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,.45); }
+@property --edge-pearl { syntax: '<color>'; inherits: true; initial-value: rgba(240,232,238,.9); }   /* the white koi's pill */
+@property --edge-ink { syntax: '<color>'; inherits: true; initial-value: rgba(122,142,166,.55); }   /* the black koi's */
+@property --focus    { syntax: '<color>'; inherits: true; initial-value: #4a6a8f; }
+@property --shade    { syntax: '<color>'; inherits: true; initial-value: rgb(30,48,80); }    /* drop shadows on the water */
+@property --shade-2  { syntax: '<color>'; inherits: true; initial-value: rgb(22,40,62); }
+@property --ring     { syntax: '<color>'; inherits: true; initial-value: rgba(255,255,255,.5); }   /* a pad's pill when the koi is there */
+@property --glow     { syntax: '<color>'; inherits: true; initial-value: rgba(236,244,255,.7); }
+@property --pool     { syntax: '<color>'; inherits: true; initial-value: rgb(18,34,56); }    /* the soft shadow at a plant's base */
+
+:root {
+  --bg-a: #f2f5f8; --bg-b: #d6e1ec; --bg-c: #b9cadb;      /* the page under the water (seen only without WebGL) */
+  transition: --ink 2s, --name-a 2s, --name-b 2s, --soft 2s, --halo 2s, --pill-ink 2s, --pill-bg 2s, --pill-bg-h 2s, --pill-drop 2s, --pill-hi 2s,
+              --edge-pearl 2s, --edge-ink 2s, --focus 2s, --shade 2s, --shade-2 2s, --ring 2s, --glow 2s, --pool 2s;
+  transition-timing-function: ease-in-out;
+}
+:root[data-mode=night] {
+  color-scheme: dark; --bg-a: #1d2a40; --bg-b: #131d30; --bg-c: #0b1322;
+  --ink: #e2e9f3; --name-a: #eef2f9; --name-b: #8fb1df; --soft: 1; --halo: rgba(6,12,28,.7);
+  --pill-ink: #e8edf5; --pill-bg: rgba(28,42,70,.38); --pill-bg-h: rgba(46,64,98,.55); --pill-drop: rgba(0,6,20,.35); --pill-hi: rgba(255,255,255,.14);
+  --edge-pearl: rgba(240,232,238,.42); --edge-ink: rgba(150,172,204,.36); --focus: #a9c6ea;
+  --shade: rgb(2,6,16); --shade-2: rgb(2,6,16); --ring: rgba(200,220,255,.3); --glow: rgba(160,192,250,.3); --pool: rgb(2,5,14);
+}
+:root[data-rose] {
+  --bg-a: #f8e6de; --bg-b: #edd5cb; --bg-c: #e0c2b8;
+  --ink: #4a2a3a; --name-a: #5b2742; --name-b: #c0688a;
+  --pill-ink: #46283a; --pill-bg: rgba(255,246,249,.34); --pill-bg-h: rgba(255,249,251,.52); --pill-drop: rgba(96,44,66,.14);
+  --edge-pearl: rgba(246,220,230,.9); --edge-ink: rgba(160,112,134,.5); --focus: #8c4a68;
+  --shade: rgb(80,36,56); --shade-2: rgb(70,30,48); --ring: rgba(255,255,255,.5); --glow: rgba(255,236,244,.7); --pool: rgb(92,46,44);
+}
+:root[data-rose][data-mode=night] {
+  --bg-a: #2f1b1e; --bg-b: #231316; --bg-c: #180b0e;
+  --ink: #f2e1e8; --name-a: #fbeef3; --name-b: #e59bb6; --halo: rgba(30,6,20,.7);
+  --pill-ink: #f7e9ef; --pill-bg: rgba(72,32,54,.38); --pill-bg-h: rgba(94,46,72,.55); --pill-drop: rgba(24,2,14,.35); --pill-hi: rgba(255,255,255,.14);
+  --edge-pearl: rgba(246,220,230,.42); --edge-ink: rgba(214,160,182,.36); --focus: #eab1c6;
+  --shade: rgb(16,2,10); --shade-2: rgb(16,2,10); --ring: rgba(255,210,226,.3); --glow: rgba(250,180,206,.3); --pool: rgb(18,5,8);
+}
+/* light text by night keeps a soft dark halo, so a pale petal or koi passing under it never washes it out */
+:root[data-mode=night] :is(h1, p) { filter: drop-shadow(0 0 .3em var(--halo)); }
+h1, p { transition: filter 2s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { :root, h1, p { transition: none; } }

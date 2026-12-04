@@ -10,13 +10,15 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
 <link rel="stylesheet" href="/work/work.css">
+<link rel="stylesheet" href="/pond/mode.css">
+<script src="/pond/mode.js"></script>
 <style>
   /* one template for every project page: /work/<slug> is served this file (vercel.json / serve.json rewrite) */
   html, body { height: 100%; overflow: hidden; }
   main { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; }
   .back { position: absolute; left: clamp(14px, 2.6vw, 40px); top: clamp(14px, 2.6vw, 36px); }
   h1 { font-size: clamp(3.6rem, 9vw, 9rem); }
-  .line { margin: clamp(14px, 1.6vw, 24px) 0 0; max-width: 34em; text-wrap: balance; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.5; letter-spacing: .06em; opacity: .86; }
+  .line { margin: clamp(14px, 1.6vw, 24px) 0 0; max-width: 34em; text-wrap: balance; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.5; letter-spacing: .06em; opacity: var(--soft); }
   .soon { margin-top: 1.6em; }
   .soon::after { content: none; }
   main:not(.ready) > :not(.back) { visibility: hidden; }   /* no flash of empty text before the project is known */

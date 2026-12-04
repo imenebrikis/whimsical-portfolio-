@@ -4,6 +4,9 @@
 // createPond(canvas, { stream: 1 })  → a page-tall pond that scrolls, with the winding stream of /work
 //                                      (the page sets pond.view.scroll / .path / .halfW every frame)
 // Everything stream-only sits behind #ifdef STREAM, so the landing page compiles exactly the code it always had.
+// Modes (shared by every page, remembered; /pond/mode.js sets them before the first paint and /pond/mode.css colours the page):
+// day or night, switched by tapping the sun's or the moon's reflection, and rose quartz over either (pond.toggleRose()).
+// The water fades between them in about 2 s (at once with reduced motion); at day, not rose, every shader gives exactly the old colours.
 
 const NOISE = `
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -11,6 +14,11 @@ float n(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*f*(f*(f*6.-15.)+10.);
   return mix(mix(h(i),h(i+vec2(1,0)),u.x), mix(h(i+vec2(0,1)),h(i+1.),u.x), u.y); }
 float fbm(vec2 p, int o){ float s=0., a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6);
   for(int i=0;i<o;i++){ s+=a*n(p); p=m*p; a*=.5; } return s; }`;
+
+// uNight, uRose: 0 … 1, faded by the pond. TONE(day, night, rose day, rose night): at 0, 0 it is the day value exactly
+const MODE = `
+uniform float uNight, uRose;
+#define TONE(d, nt, rd, rn) mix(mix(d, nt, uNight), mix(rd, rn, uNight), uRose)`;
 
 const QUAD_VS = `#version 300 es
 layout(location=0) in vec2 aPos; void main(){ gl_Position=vec4(aPos,0,1); }`;
@@ -80,7 +88,9 @@ void main(){
 const WATER_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uScene, uSim, uFish; uniform vec2 uRes, uSimTexel; uniform float uDpr, uT; out vec4 o;
-${NOISE}
+uniform vec3 uOrb;                                       // the sun's / moon's reflection: centre (css px, y up) and radius
+uniform float uHover;                                    // the pointer is on it (0 … 1): it glows
+${NOISE}${MODE}
 #ifdef STREAM
 uniform float uScroll, uHalfW; uniform vec4 uPath;
 #define PW (px - vec2(0., uScroll))                      // screen → page coords (y up), so the water scrolls with the page
@@ -165,6 +175,12 @@ void main(){
   vec2 bo = clamp(length(g)*.03, 0., 2.5) / uRes;
   vec3 col = .4*texture(uScene, ruv).rgb + .15*(texture(uScene, ruv + vec2(bo.x,0)).rgb + texture(uScene, ruv - vec2(bo.x,0)).rgb
            + texture(uScene, ruv + vec2(0,bo.y)).rgb + texture(uScene, ruv - vec2(0,bo.y)).rgb);
+  // night and rose quartz: the floor, with every shadow on it, carried over to the mode's own colour; by night the shade deepens
+  // (a curve, so the soft patches and the shadows stay as clear on the dark water as by day)
+  if (uNight + uRose > 0.) {
+    vec3 day = vec3(.775,.848,.915);
+    col = TONE(day, vec3(.098,.142,.232), vec3(.953,.891,.86), vec3(.2,.125,.14)) * pow(col/day, vec3(1. + 1.4*uNight));
+  }
   // the net of light on the floor
   vec2 tp = TW(ruv*uRes);
 #ifdef STREAM
@@ -175,9 +191,9 @@ void main(){
 #endif
   float light = threads(tp/170., uT*.5);
 #ifdef STREAM
-  col = mix(col, col*vec3(.84,.9,.97), m*.7);      // the channel runs a little deeper, so the white koi stands out against it
+  col = mix(col, col*TONE(vec3(.84,.9,.97), vec3(.8,.86,.95), vec3(.97,.92,.9), vec3(.88,.8,.8)), m*.7);      // the channel runs a little deeper, so the white koi stands out against it
 #endif
-  col += vec3(.9,.95,1.) * light * .045;
+  col += TONE(vec3(.9,.95,1.)*.045, vec3(.5,.64,.92)*.028, vec3(1.,.96,.93)*.05, vec3(.88,.64,.66)*.028) * light;   // by night: fewer, cooler, softer
   // the koi swim nearer the surface: ripples bend them ~40% as much as the floor (the swell ~60%), so they stay crisp
   vec2 fuv = suv + (g*.004 + wave*.6)*80./uRes, fo = bo*.5;
   vec4 fish = .4*texture(uFish, fuv) + .15*(texture(uFish, fuv + vec2(fo.x,0)) + texture(uFish, fuv - vec2(fo.x,0))
@@ -186,8 +202,8 @@ void main(){
   // depth: deeper, bluer toward the edges and corners
   vec2 q = (suv - .5) * vec2(uRes.x/uRes.y, 1.);
   float e = length(q) / length(vec2(uRes.x/uRes.y, 1.)*.5);
-  col = mix(col, col*vec3(.66,.78,.92), smoothstep(.25, 1., e)*.85);
-  col *= vec3(.955,.975,1.);
+  col = mix(col, col*TONE(vec3(.66,.78,.92), vec3(.66,.78,.92), vec3(1.,.95,.94), vec3(.82,.68,.7)), smoothstep(.25, 1., e)*.85);   // her pink barely darkens at the edges
+  col *= TONE(vec3(.955,.975,1.), vec3(.955,.975,1.), vec3(1.,.985,.965), vec3(1.,.96,.95));
   // ripples lit on the side facing the light and shaded on the far side
   vec2 sun = normalize(vec2(-.45, .55));
   col *= 1. + clamp(dot(-g, sun)*.008, -.12, .2);
@@ -196,10 +212,30 @@ void main(){
 #endif
   // a faint sheen of sky sliding over the surface, torn by the ripples
   float sky = n((PW + slope*400.)*vec2(.0025,.006) + vec2(uT*.03, -uT*.01));
-  col = mix(col, vec3(.97,.985,1.), .04 + smoothstep(.55, .95, sky)*.1);
+  col = mix(col, TONE(vec3(.97,.985,1.), vec3(.36,.46,.66), vec3(1.,.96,.94), vec3(.48,.36,.38)), TONE(.04, .03, .04, .03) + smoothstep(.55, .95, sky)*TONE(.1, .08, .1, .08));
   // sharp glints wherever a ripple tilts toward the light
   vec3 N = normalize(vec3(-slope*2.2, 1.)), H2 = normalize(normalize(vec3(sun*.47, 1.)) + vec3(0,0,1));
-  col += vec3(.95,.975,1.) * pow(max(dot(N, H2), 0.), 400.) * GLINT;
+  col += TONE(vec3(.95,.975,1.), vec3(.7,.8,1.)*.75, vec3(1.,.97,.95), vec3(1.,.82,.82)*.75) * pow(max(dot(N, H2), 0.), 400.) * GLINT;
+  // the sun's reflection by day, the moon's by night: seen through the moving surface, so a passing ripple tears it into pieces
+  // and it heals as the water calms
+  {
+    vec2 mp = px + (g*.03 + wave*.9)*80.;
+    float R = uOrb.z, d = length(mp - uOrb.xy), lines = .8 + .2*n(mp*vec2(.05, .45) + vec2(0., uT*.4));   // faint lines of water across it
+    float sun = (smoothstep(R*.8, R*.45, d)*.85 + exp(-d*d/(R*R*2.6))*.4 + exp(-d/(R*2.2))*.12) * lines;   // a bright core in a wide glow
+    float glow = exp(-d*d/(R*R*7.)) * uHover;               // under the pointer it glows a little, and brightens
+    col = 1. - (1. - col)*(1. - clamp(mix(vec3(1.,.985,.95), vec3(1.,.94,.9), uRose) * (sun*(1. + .25*uHover) + .2*glow) * (1. - uNight), 0., 1.));   // light on the surface
+    // the moon, as at playwithvivian.com: a thick crescent sliced into thin horizontal bands that sway sideways out of step, with a
+    // few dark slits between them, soft-edged, in a flat grey-white; faint wisps of its light drawn out across the water around it
+    vec2 q = mp - uOrb.xy;
+    float b = q.y/(R*.15);
+    vec2 qs = q + vec2((n(vec2(b*.5, uT*.45)) - .5)*R*.26 + (n(vec2(floor(b)*1.7 + 3.1, uT*.7)) - .5)*R*.16, 0.);   // each band its own step sideways
+    float moon = smoothstep(R + 2.4, R - 2.4, length(qs)) * smoothstep(R*.87 - 2.4, R*.87 + 2.4, length(qs - R*vec2(.41, .33)));   // its shape, fitted to hers
+    moon *= 1. - .5*smoothstep(.7, .84, n(vec2(q.y*.2 + q.x*.035, uT*.25)));   // a few thin, slightly tilted dark slits
+    float wisp = smoothstep(.6, .88, n(vec2(q.x*.022 - uT*.05, q.y*.17))) * exp(-dot(q*vec2(.5, 1.), q*vec2(.5, 1.))/(R*R*2.2)) * (1. - moon);   // soft, drawn out sideways, close by   // soft, drawn out sideways
+    vec3 M = mix(vec3(.75,.796,.784), vec3(.82,.74,.76), uRose);
+    col = mix(col, M*(1. + .07*uHover), moon*.95*uNight);
+    col += M * (wisp*.12 + glow*.2) * uNight;
+  }
   o = vec4(col, 1);
 }`;
 
@@ -207,12 +243,12 @@ void main(){
 const TOP_FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes; uniform float uDpr, uT; out vec4 o;
-${NOISE}
+${NOISE}${MODE}
 void main(){
   vec2 px = gl_FragCoord.xy / uDpr;
   float grain = 1. - .03*n(vec2(px.x*.07, px.y*.45)) - .025*n(px*vec2(.02,.09)) - .018*h(floor(px));
   vec2 uv = gl_FragCoord.xy/(uRes*uDpr) - .5;
-  float vig = mix(1., .84, smoothstep(.45, 1.3, length(uv*2.)));
+  float vig = mix(1., TONE(.84, .84, .975, .84), smoothstep(.45, 1.3, length(uv*2.)));
   float s = 0., uT = uT*.35;                 // specks drift slowly too
   for(float i=0.;i<11.;i++){
     vec2 sd = vec2(i, i*1.73);
@@ -222,7 +258,7 @@ void main(){
     float r = 1.4 + 2.2*h(sd+1.), d = length(px - p);
     s += (exp(-d*d/(r*r)) + .25*exp(-d*d/(r*r*9.))) * (.55 + .45*sin(uT*1.1 + i*2.3));
   }
-  o = vec4(vec3(.95,.97,1.)*s*.2, grain*vig);
+  o = vec4(TONE(vec3(.95,.97,1.)*.2, vec3(.7,.8,1.)*.14, vec3(1.,.96,.94)*.2, vec3(1.,.84,.84)*.14)*s, grain*vig);
 }`;
 
 const KOI_VS = `#version 300 es
@@ -231,7 +267,8 @@ void main(){ vUv=aUv; vec2 p=(aPos+uOff)/uRes*2.-1.; gl_Position=vec4(p.x,-p.y,0
 
 const KOI_FS = `#version 300 es
 precision mediump float;
-uniform sampler2D uTex; uniform float uShadow, uBank; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform float uShadow, uBank, uSheen; in vec2 vUv; out vec4 o;
+${MODE}
 void main(){
 #ifdef STREAM
   if(uShadow > .5){ o = vec4(.16,.24,.36,1.) * textureLod(uTex, vUv, 5.).a * .34; return; }   // clear stream water: a firmer shadow
@@ -242,6 +279,12 @@ void main(){
   float d = length((vUv - vec2(.36,.5)) / vec2(.30,.21));
   vec4 c = texture(uTex, vUv) * mix(1., .6, smoothstep(1., 2.1, d));
   c.rgb *= 1. + uBank*(vUv.y - .5)*.6;                                    // banking: one flank catches the light
+  c.rgb *= TONE(vec3(1.), vec3(.74,.79,.9), vec3(1.), vec3(.8,.74,.84));   // by moonlight: a little dimmer and cooler
+  // uSheen (a dark koi): by night a soft, cool moonlit sheen along its back and the edges of its fins, so it stays visible
+  if (uSheen*uNight > 0.) {
+    float a0 = texture(uTex, vUv).a, rim = clamp(a0 - textureLod(uTex, vUv, 3.).a, 0., 1.), back = smoothstep(.72, .97, textureLod(uTex, vUv, 5.).a);
+    c.rgb = min(c.rgb + mix(vec3(.55,.68,.95), vec3(.92,.72,.84), uRose) * (rim*1.1 + back*.22) * c.a * uSheen*uNight, vec3(c.a));
+  }
   o = c;
 }`;
 
@@ -252,7 +295,8 @@ void main(){ vL = aPos; float c = cos(uRot), s = sin(uRot); vec2 q = aPos*uSize*
   vec2 p = (uC + uOff + vec2(c*q.x - s*q.y, s*q.x + c*q.y)) / uRes * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0, 1); }`;
 const PETAL_FS = `#version 300 es
 precision mediump float;
-uniform float uShadow, uAlpha, uTint; in vec2 vL; out vec4 o;
+uniform float uShadow, uAlpha, uTint, uPink; in vec2 vL; out vec4 o;
+${MODE}
 void main(){
   vec2 p = vL*1.25;                                         // petal space: rounded tip at +y, narrow base at −y, small notch in the tip
   float w = .62*(1. - .35*smoothstep(.2, -1., p.y));          // narrower toward the base
@@ -260,13 +304,26 @@ void main(){
   float notch = smoothstep(.22, .02, length(vec2(p.x*1.6, p.y - 1.)));
   float soft = uShadow > .5 ? .35 : .06;
   float a = smoothstep(1., 1. - soft, d) * (1. - notch);
-  if(uShadow > .5){ o = vec4(.12,.2,.32,1.) * a * .16 * uAlpha; return; }
+  if(uShadow > .5){ o = vec4(TONE(vec3(.12,.2,.32), vec3(.01,.025,.06), vec3(.3,.16,.2), vec3(.05,.01,.04)), 1.) * a * TONE(.16, .35, .16, .35) * uAlpha; return; }   // darker than dark water by night
   // pearl white, with a very faint lavender-blue toward the edges and a soft pearly sheen; slightly translucent
   vec3 col = mix(vec3(.985, .98, .975), vec3(.86, .87, .96), smoothstep(.35, 1., d) * (.55 + uTint*.5));
   col += .025*sin(p.y*3. + p.x*2. + uTint*6.);                                                    // faint iridescent shift
   col *= 1. - .04*smoothstep(.3, 1., d) + .04*(1. - abs(p.x)*2.);                                // soft cupped shading
-  o = vec4(col, 1.) * a * .78 * uAlpha;
+  // uPink (0 = pearl, as on the landing page): a lotus petal's blush, white at the round end, soft pink deepening toward the narrow end
+  col = mix(col, vec3(.95, .6, .72), uPink * (.12 + .7*smoothstep(.5, -1.05, p.y)));
+  col *= TONE(vec3(1.), vec3(.62,.67,.8), vec3(1.), vec3(.7,.6,.68));   // moonlit: dimmer than the text, so they pass under it as the koi do
+  o = vec4(col, 1.) * a * TONE(.78, .7, .78, .7) * uAlpha;
 }`;
+
+// ---------- modes ----------
+const root = document.documentElement, reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const isNight = () => root.dataset.mode === 'night', isRose = () => root.hasAttribute('data-rose');
+// switch (the page's colours follow in CSS) and remember it for the next visit
+function setMode(night, rose) {
+  root.dataset.mode = night ? 'night' : 'day'; root.toggleAttribute('data-rose', rose);
+  try { localStorage['pond-mode'] = root.dataset.mode; localStorage['pond-rose'] = rose ? '1' : '0'; } catch {}
+  for (const b of document.querySelectorAll('.pond-orb')) b.setAttribute('aria-label', night ? 'make it day' : 'make it night');
+}
 
 export function createPond(canvas, { stream = false } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false });
@@ -274,6 +331,24 @@ export function createPond(canvas, { stream = false } = {}) {
   // half-float render targets hold the ripple height field; without them the pond renders, just without ripples
   const simOK = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const W = () => innerWidth, H = () => innerHeight;
+  // the fade between modes: 0 … 1 each, 2 s, eased; at once with reduced motion
+  // (h: the glow of the sun or moon under the pointer, .35 s)
+  const fade = { n: +isNight(), r: +isRose(), h: 0, t: performance.now() };
+  let orbHover = false;
+  function stepFade() {
+    const now = performance.now(), dt = Math.min(.1, (now - fade.t) / 1000); fade.t = now;
+    for (const [k, on, s] of [['n', isNight(), 2], ['r', isRose(), 2], ['h', orbHover, .35]])
+      fade[k] = reduceMotion.matches ? +on : Math.min(1, Math.max(0, fade[k] + (on ? dt : -dt)/s));
+  }
+  const tone = p => { const e = x => x*x*(3 - 2*x); gl.uniform1f(p.u.uNight, e(fade.n)); gl.uniform1f(p.u.uRose, e(fade.r)); };
+  // the sun's / moon's reflection, upper left (where the light comes from: the shadows fall down and right), and the button over it
+  const orb = () => { const r = Math.min(40, Math.max(22, Math.min(W(), H())*.042)); return [Math.max(W()*.16, r + 34), H()*.21, r]; };
+  const orbBtn = document.createElement('button');
+  orbBtn.type = 'button'; orbBtn.className = 'pond-orb'; orbBtn.setAttribute('aria-label', isNight() ? 'make it day' : 'make it night');
+  orbBtn.style.cssText = 'position: fixed; z-index: 1; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent';
+  orbBtn.addEventListener('click', () => setMode(!isNight(), isRose()));
+  for (const [ev, on] of [['pointerenter', true], ['pointerleave', false], ['focus', true], ['blur', false]]) orbBtn.addEventListener(ev, () => orbHover = on);
+  canvas.after(orbBtn);
   const view = { scroll: 0, path: [0, 0, 1, 0], halfW: 0 };   // stream pages only: page scroll + the stream's shape
 
   function prog(vs, fs) {
@@ -356,7 +431,7 @@ export function createPond(canvas, { stream = false } = {}) {
     let px = k.x + Math.cos(k.a)*L*.38, py = k.y + Math.sin(k.a)*L*.38;
     for (let i = 0; i <= SEG; i++) {
       const u = i / SEG;
-      const ang = k.a - k.av * .7 * u + amp * (.07 + .93*u*u) * Math.sin(k.phase - u*6.3);
+      const ang = (k.spine ? k.spine(u) : k.a - k.av * .7 * u) + amp * (.07 + .93*u*u) * Math.sin(k.phase - u*6.3);   // k.spine(u): the body's own line
       const c = Math.cos(ang), s = Math.sin(ang);
       if (i) { px -= c*ds; py -= s*ds; }
       if (i === Math.round(SEG*.16)) { k.ax = px; k.ay = py; k.nx = -s; k.ny = c; k.hh = Hh; }   // just behind the head
@@ -392,6 +467,8 @@ export function createPond(canvas, { stream = false } = {}) {
     dpr = Math.min(devicePixelRatio || 1, 1.5);   // ponytail: capped for phones; raise if koi look soft on retina
     const cw = Math.round(W()*dpr), ch = Math.round(H()*dpr);
     canvas.width = cw; canvas.height = ch;
+    const [ox, oy, or] = orb();
+    Object.assign(orbBtn.style, { left: `${ox - or*1.3}px`, top: `${oy - or*1.3}px`, width: `${or*2.6}px`, height: `${or*2.6}px` });
     floorT = target(cw, stream ? ch*2 : ch, false, floorT); sceneT = target(cw, ch, false, sceneT); fishT = target(cw, ch, false, fishT);
     sw = simOK ? Math.ceil(W()/3) : 1; sh = simOK ? Math.ceil(H()/3) : 1;   // one ripple cell = 3 css px
     simA = target(sw, sh, simOK, simA); simB = target(sw, sh, simOK, simB);
@@ -418,7 +495,10 @@ export function createPond(canvas, { stream = false } = {}) {
 
   // ---------- one frame of water: ripples step, floor + koi shadows, koi, then the surface over it all ----------
   let acc = 0;
-  function drawWater(dt, T, order) {
+  // under (optional): a page's own shadows for the floor, drawn after the koi's, so the water bends them the same way; it is given
+  // a function that binds the floor again (it may draw elsewhere first) and must leave TEXTURE0 active and the blend equation ADD
+  function drawWater(dt, T, order, under) {
+    stepFade();
     gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
     let fy = 0;
     if (stream) {
@@ -434,16 +514,17 @@ export function createPond(canvas, { stream = false } = {}) {
     gl.blitFramebuffer(0, fy, sceneT.w, fy + sceneT.h, 0, 0, sceneT.w, sceneT.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fishT.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.useProgram(koiP.p); gl.uniform2f(koiP.u.uRes, W(), H()); gl.uniform1i(koiP.u.uTex, 0);
+    gl.useProgram(koiP.p); gl.uniform2f(koiP.u.uRes, W(), H()); gl.uniform1i(koiP.u.uTex, 0); tone(koiP);
     for (const pass of [1, 0]) for (const k of order) {     // soft shadows on the floor first, then the koi
       gl.bindFramebuffer(gl.FRAMEBUFFER, pass ? sceneT.f : fishT.f); gl.viewport(0, 0, sceneT.w, sceneT.h);
       gl.bindVertexArray(k.vao); gl.bindBuffer(gl.ARRAY_BUFFER, k.vbo);
       if (pass) gl.bufferSubData(gl.ARRAY_BUFFER, 0, k.verts);
       gl.bindTexture(gl.TEXTURE_2D, k.tex);
-      gl.uniform1f(koiP.u.uShadow, pass); gl.uniform1f(koiP.u.uBank, k.bank);
+      gl.uniform1f(koiP.u.uShadow, pass); gl.uniform1f(koiP.u.uBank, k.bank); gl.uniform1f(koiP.u.uSheen, k.sheen || 0);   // k.sheen: a dark koi
       gl.uniform2f(koiP.u.uOff, pass ? k.L*.05 : 0, pass ? k.L*.085 : 0);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     }
+    if (under) under(() => { gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.f); gl.viewport(0, 0, sceneT.w, sceneT.h); });
 
     gl.disable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
@@ -452,7 +533,8 @@ export function createPond(canvas, { stream = false } = {}) {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, simA.t); gl.uniform1i(waterP.u.uSim, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, fishT.t); gl.uniform1i(waterP.u.uFish, 2);
     gl.uniform2f(waterP.u.uRes, W(), H()); gl.uniform2f(waterP.u.uSimTexel, 1/sw, 1/sh);
-    gl.uniform1f(waterP.u.uDpr, dpr); gl.uniform1f(waterP.u.uT, T);
+    gl.uniform1f(waterP.u.uDpr, dpr); gl.uniform1f(waterP.u.uT, T); tone(waterP);
+    const [ox, oy, or] = orb(); gl.uniform3f(waterP.u.uOrb, ox, H() - oy, or); gl.uniform1f(waterP.u.uHover, fade.h*fade.h*(3 - 2*fade.h));
     if (stream) {
       gl.uniform1f(waterP.u.uScroll, view.scroll); gl.uniform1f(waterP.u.uHalfW, view.halfW);
       gl.uniform4f(waterP.u.uPath, ...view.path);
@@ -465,9 +547,9 @@ export function createPond(canvas, { stream = false } = {}) {
   function drawPetals(petals, offY = 0) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(petalP.p); gl.bindVertexArray(petalQuad);
-    gl.uniform2f(petalP.u.uRes, W(), H()); gl.uniform1f(petalP.u.uAlpha, 1);
+    gl.uniform2f(petalP.u.uRes, W(), H()); gl.uniform1f(petalP.u.uAlpha, 1); tone(petalP);
     for (const pass of [1, 0]) for (const q of petals) {          // soft shadow on the water first, then the petal
-      gl.uniform1f(petalP.u.uShadow, pass); gl.uniform1f(petalP.u.uTint, q.tint);
+      gl.uniform1f(petalP.u.uShadow, pass); gl.uniform1f(petalP.u.uTint, q.tint); gl.uniform1f(petalP.u.uPink, q.pink || 0);
       gl.uniform2f(petalP.u.uC, q.x, q.y); gl.uniform2f(petalP.u.uSize, q.size, q.size); gl.uniform1f(petalP.u.uRot, q.rot);
       gl.uniform2f(petalP.u.uOff, pass ? 3 : 0, (pass ? 5 : 0) + offY);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -477,9 +559,10 @@ export function createPond(canvas, { stream = false } = {}) {
   // paper grain, vignette and floating light specks, over everything
   function drawTop(T) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA);        // dst × grain × vignette + specks
-    gl.useProgram(topP.p); gl.uniform2f(topP.u.uRes, W(), H()); gl.uniform1f(topP.u.uDpr, dpr); gl.uniform1f(topP.u.uT, T);
+    gl.useProgram(topP.p); gl.uniform2f(topP.u.uRes, W(), H()); gl.uniform1f(topP.u.uDpr, dpr); gl.uniform1f(topP.u.uT, T); tone(topP);
     drawQuad();
   }
 
-  return { gl, view, koiBody, buildMesh, addLine, addDrop, drawWater, drawPetals, drawTop };
+  const toggleRose = () => setMode(isNight(), !isRose());       // the second secret (a tap on a lotus, on /work)
+  return { gl, view, koiBody, buildMesh, addLine, addDrop, drawWater, drawPetals, drawTop, toggleRose };
 }
