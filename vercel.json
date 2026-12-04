@@ -1,0 +1,6 @@
+{
+  "outputDirectory": "public",
+  "rewrites": [
+    { "source": "/work/:slug([a-z0-9-]+)", "destination": "/work/project.html" }
+  ]
+}

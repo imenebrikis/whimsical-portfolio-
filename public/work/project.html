@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Imane · work</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/work/projects.json" as="fetch" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
+<link rel="stylesheet" href="/work/work.css">
+<style>
+  /* one template for every project page: /work/<slug> is served this file (vercel.json / serve.json rewrite) */
+  html, body { height: 100%; overflow: hidden; }
+  main { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px; }
+  .back { position: absolute; left: clamp(14px, 2.6vw, 40px); top: clamp(14px, 2.6vw, 36px); }
+  h1 { font-size: clamp(3.6rem, 9vw, 9rem); }
+  .line { margin: clamp(14px, 1.6vw, 24px) 0 0; max-width: 34em; text-wrap: balance; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.5; letter-spacing: .06em; opacity: .86; }
+  .soon { margin-top: 1.6em; }
+  .soon::after { content: none; }
+  main:not(.ready) > :not(.back) { visibility: hidden; }   /* no flash of empty text before the project is known */
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<main>
+  <a class="pill back" href="/work">my work</a>
+  <h1><span class="name"></span></h1>
+  <p class="line"></p>
+  <span class="pill soon">coming soon</span>
+</main>
+<script type="module">
+import { createPond } from '/pond/pond.js';
+
+const slug = location.pathname.replace(/\/+$/, '').split('/').pop();
+const projects = await fetch('/work/projects.json').then(r => r.json());
+const p = projects.find(p => p.slug === slug);
+document.querySelector('h1 .name').textContent = p ? p.name : 'not here';
+document.querySelector('.line').textContent = p ? p.line : 'this one drifted away. the others are back in the stream.';
+document.querySelector('.soon').hidden = !p;
+document.title = `${p ? p.name : 'not found'} · Imane`;
+document.querySelector('main').classList.add('ready');
+
+// the same calm water as the landing page: drops now and then, the pointer stirs it, a few pearl petals drift by
+const pond = createPond(document.getElementById('c'));
+if (pond) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const rnd = (a, b) => a + Math.random()*(b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const petals = Array.from({ length: 9 }, () => ({ x: rnd(0, innerWidth), y: rnd(0, innerHeight), rot: rnd(0, 6.3), spin: rnd(-.15, .15),
+                                                     size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3) }));
+  let prev = null;
+  addEventListener('pointermove', e => {
+    if (prev && e.timeStamp - prev.t < 200) {
+      const d = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+      if (d >= 2) pond.addLine(prev.x, prev.y, e.clientX, e.clientY, 4.5, -2.2 * clamp(.35*d, 4, 16) * (reduce.matches ? .25 : 1));
+    }
+    prev = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  });
+  addEventListener('pointerdown', e => { if (!e.target.closest('a')) pond.addDrop(e.clientX, e.clientY, 13.5, 240); });
+  let T = 0, last = performance.now(), rainIn = 1;
+  (function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000) * (reduce.matches ? .25 : 1); last = now; T += dt;
+    if ((rainIn -= dt) <= 0) { pond.addDrop(rnd(0, innerWidth), rnd(0, innerHeight), 4.5, 70); rainIn = rnd(.9, 2.4); }
+    for (const q of petals) {
+      q.x += (5 + 3*Math.sin(T*.07 + q.ph))*dt; q.y += 2.5*Math.sin(T*.05 + q.ph*1.7)*dt; q.rot += (q.spin + .05*Math.sin(T*.3 + q.ph))*dt;
+      if (q.x > innerWidth + 20) q.x = -20;
+    }
+    pond.drawWater(dt, T, []);
+    pond.drawPetals(petals);
+    pond.drawTop(T);
+    requestAnimationFrame(frame);
+  })(last);
+}
+</script>
+</body>
+</html>

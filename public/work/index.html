@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>my work · Imane</title>
+<meta name="description" content="Imane's work: follow the white koi down the stream.">
+<link rel="icon" href="data:,">
+<link rel="preload" href="/pond/koi-ghost.webp" as="image">
+<link rel="preload" href="/work/projects.json" as="fetch" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
+<link rel="stylesheet" href="/work/work.css">
+<style>
+  html, body { overflow-x: hidden; }
+  header { position: absolute; top: 0; left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; }
+  header .back { position: absolute; left: clamp(14px, 2.6vw, 40px); top: clamp(14px, 2.6vw, 36px); pointer-events: auto; }
+  header h1 { padding-top: clamp(84px, 13vh, 130px); }
+  .hint { margin: .8em 0 0; font-size: clamp(13px, 1.05vw, 16px); letter-spacing: .06em; opacity: .78; }
+
+  /* the page: as tall as the stream; pads and plant clusters are placed on it by the script */
+  #world { position: relative; overflow: hidden; pointer-events: none; min-height: 100vh; }
+  .stop { position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); }
+  .float { position: absolute; inset: 0; animation: float var(--fd) ease-in-out var(--fdel) infinite alternate; }
+  .pad { position: absolute; inset: 0; transform: rotate(var(--rot)); animation: turn var(--td) ease-in-out var(--fdel) infinite alternate;
+         filter: drop-shadow(5px 9px 9px rgba(30,48,80,.26)); }
+  .pad img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
+  .pad .lily { transform: scaleX(var(--flip)); }
+  .pad .lotus { width: 50%; height: 50%; left: var(--lx); top: var(--ly); filter: drop-shadow(2px 5px 5px rgba(30,48,80,.22)); }
+  /* the label rides on the pad's lower rim, mostly over the water like the landing page's; the short line sits below it */
+  .tag { position: absolute; left: 50%; top: 86%; transform: translateX(-50%); width: max-content; max-width: var(--tagw, 270px);
+         display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+  .tag .pill { pointer-events: auto; transition: background .2s, box-shadow 1s ease; }
+  .tag .line { margin: 0; font-size: clamp(12.5px, .95vw, 14.5px); line-height: 1.45; letter-spacing: .03em; text-wrap: balance; opacity: .85; }
+  .stop.here .pill { background: rgba(255,255,255,.5);    /* the koi is at this pad: a soft glow */
+    box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 0 24px 7px rgba(236,244,255,.7), 0 4px 18px rgba(30,50,80,.14), inset 0 1px 0 rgba(255,255,255,.6); }
+  .soon::after { content: none; }
+
+  /* plants: each stem rises out of the water (faded at its base), casts a soft shadow and sways from the base */
+  /* (the shadow is cast by the whole cluster, from the already-faded stems: a mask on the stem itself would clip its shadow square) */
+  .cluster { position: absolute; width: 0; height: 0; filter: drop-shadow(14px 9px 8px rgba(30,48,80,.2)); }
+  .stem { position: absolute; bottom: var(--oy); left: calc(var(--hc) * var(--ox)); height: calc(var(--hc) * var(--rh)); width: auto;
+          translate: calc(var(--sx) * -100%) 0; transform-origin: calc(var(--sx) * 100%) 100%; scale: var(--flip) 1;
+          -webkit-mask-image: linear-gradient(to top, transparent 0, #000 var(--fade)); mask-image: linear-gradient(to top, transparent 0, #000 var(--fade));
+          animation: sway var(--sd) ease-in-out var(--sdel) infinite alternate; }
+
+  @keyframes float { from { transform: translate(calc(var(--dx) * -1), calc(var(--dy) * -.5)); } to { transform: translate(var(--dx), var(--dy)); } }
+  @keyframes turn  { from { transform: rotate(calc(var(--rot) - 3deg)); } to { transform: rotate(calc(var(--rot) + 3deg)); } }
+  @keyframes sway  { from { transform: rotate(-1.5deg); } to { transform: rotate(1.7deg); } }
+  @media (prefers-reduced-motion: reduce) { .float, .pad, .stem { animation: none; } .tag .pill { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<header>
+  <a class="pill back" href="/">back to the pond</a>
+  <h1>my <span class="name">work</span></h1>
+  <p class="hint">scroll to follow the koi</p>
+</header>
+<main id="world" aria-label="projects"></main>
+<script type="module">
+import { createPond } from '/pond/pond.js';
+
+// Everything grows from projects.json: one pad per project, then a "more soon" pad; the stream and the page are as long as that.
+const projects = await fetch('/work/projects.json').then(r => r.json());
+const world = document.getElementById('world');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+let TS = reduce.matches ? .25 : 1;
+reduce.addEventListener('change', e => TS = e.matches ? .25 : 1);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rnd = (a, b) => a + Math.random()*(b - a);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const hash = i => { const s = Math.sin(i*127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };   // same look on every visit
+
+// ---------- the stops: a pad per project (lily-1/2/3 in turn, each turned and flipped its own way), a pill on each ----------
+const stops = [...projects, null].map((p, i) => {
+  const el = document.createElement('section');
+  el.className = 'stop';
+  const v = { rot: `${Math.round(hash(i)*360)}deg`, flip: hash(i + .5) > .5 ? -1 : 1, fd: `${(4.5 + 3*hash(i + 1)).toFixed(1)}s`,
+              td: `${(7 + 5*hash(i + 2)).toFixed(1)}s`, fdel: `${(-8*hash(i + 3)).toFixed(1)}s`, dx: `${(3 + 4*hash(i + 4)).toFixed(1)}px`,
+              dy: `${(3 + 4*hash(i + 5)).toFixed(1)}px`, lx: `${Math.round(6 + 34*hash(i + 6))}%`, ly: `${Math.round(4 + 24*hash(i + 7))}%` };
+  for (const k in v) el.style.setProperty('--' + k, v[k]);
+  el.innerHTML = `<div class="float"><div class="pad"><img class="lily" alt="" src="/pond/lily-${i % 3 + 1}.webp">${
+    i % 2 === 0 ? '<img class="lotus" alt="" src="/pond/lotus.webp">' : ''}</div><div class="tag"></div></div>`;
+  const tag = el.querySelector('.tag');
+  if (p) {
+    const a = tag.appendChild(document.createElement('a')); a.className = 'pill'; a.href = `/work/${p.slug}`; a.textContent = p.name;
+    const line = tag.appendChild(document.createElement('p')); line.className = 'line'; line.textContent = p.line;
+  } else {
+    tag.innerHTML = '<span class="pill soon">more soon</span><a class="pill back" href="/">back to the pond</a>';
+  }
+  world.appendChild(el);
+  return { el, x: 0, y: 0 };
+});
+
+// ---------- plant clusters along the stream, like the inspiration's: on the outside of each bend, and one by the heading ----------
+const PIECES = { 'leaf-tall-1': .44, 'leaf-tall-2': .376, 'lotus-stem': .477, 'bud': .261 };   // where the stem leaves the image (0–1 across)
+const SETS = [   // [piece, height (× cluster height), x offset (× cluster height)]
+  [['leaf-tall-1', 1, -.12], ['lotus-stem', .9, .06], ['bud', .6, .2]],
+  [['leaf-tall-2', .7, -.1], ['lotus-stem', 1, .05]],
+  [['leaf-tall-1', .88, .04], ['leaf-tall-2', .62, -.18], ['bud', .56, .17]],
+  [['lotus-stem', .95, -.05], ['leaf-tall-2', .66, .12], ['bud', .5, -.2]],
+];
+const clusters = Array.from({ length: stops.length + 1 }, (_, c) => {
+  const el = world.appendChild(document.createElement('div'));
+  el.className = 'cluster';
+  SETS[c % SETS.length].forEach(([piece, rh, ox], j) => {
+    const img = el.appendChild(document.createElement('img'));
+    img.className = 'stem'; img.alt = ''; img.src = `/pond/${piece}.webp`;
+    const s = c*7 + j;
+    for (const [k, val] of Object.entries({ sx: PIECES[piece], rh, ox, oy: `${j % 2 * 7}px`, flip: hash(s + 9) > .5 ? -1 : 1,
+         fade: `${Math.round(22 + 10*hash(s + 3))}%`, sd: `${(4 + 3*hash(s + 1)).toFixed(1)}s`, sdel: `${(-6*hash(s + 2)).toFixed(1)}s` }))
+      img.style.setProperty('--' + k, val);
+  });
+  return el;
+});
+
+// ---------- layout: the stream is x(y) = cx + A·cos(π (y − y0) / D), one bend per stop; pads sit in the hollow of each bend ----------
+const G = {};
+const pathX = y => G.cx + G.A*Math.cos(Math.PI*(y - G.Y0)/G.D);
+const pathDX = y => -G.A*Math.PI/G.D*Math.sin(Math.PI*(y - G.Y0)/G.D);
+function layout() {
+  const vw = innerWidth, vh = innerHeight, phone = vw < 700;
+  const D = Math.round(clamp(vh*.8, 500, 760));                              // stop to stop
+  const A = phone ? vw*.15 : clamp(vw*.13, 120, 230);                      // how far each bend swings
+  const halfW = phone ? clamp(vw*.14, 46, 64) : clamp(vw*.075, 80, 125);   // half the stream's width
+  const R = phone ? clamp(vw*.2, 72, 94) : clamp(vw*.085, 104, 140);       // pad radius
+  const cx = vw/2, Y0 = Math.round(vh*.5 + D*.62), lastY = Y0 + projects.length*D;
+  Object.assign(G, { vw, vh, phone, D, A, halfW, R, cx, Y0, lastY, height: Math.round(lastY + vh*.5 + (phone ? 150 : 170)) });
+  world.style.height = G.height + 'px';
+  stops.forEach((s, i) => {
+    const side = i % 2 ? -1 : 1;                                           // which way the stream bulges at this stop
+    s.x = cx + side*(A - halfW + R*.12 - R); s.y = Y0 + i*D;                // the pad's rim just overlaps the stream's inner bank
+    Object.assign(s.el.style, { left: s.x + 'px', top: s.y + 'px' }); s.el.style.setProperty('--r', R + 'px');
+    s.el.style.setProperty('--tagw', Math.min(270, 2*(Math.min(s.x, vw - s.x) - 10)) + 'px');   // the short line stays on screen
+  });
+  const hc = phone ? 165 : clamp(vh*.32, 220, 300);
+  clusters.forEach((el, c) => {
+    // c < stops: beside stop c, beyond the stream's outer bank (phones: at the screen's edge, between two stops, so the
+    // plants never cover the koi as it arrives); the last cluster at the top left, across from the first
+    const i = c < stops.length ? c : -1, side = i % 2 ? -1 : 1;
+    const y = i < 0 ? vh*.82 : Y0 + i*D + D*(phone ? .5 : .2);
+    const x = i < 0 ? (phone ? 30 : cx - A - halfW - 200) : phone ? (side > 0 ? vw - 18 : 18) : pathX(y) + side*(halfW + 70 + 50*hash(c));
+    Object.assign(el.style, { left: x + 'px', top: y + 'px' }); el.style.setProperty('--hc', hc + 'px');
+  });
+  if (pond) { pond.view.path = [cx, A, D, Y0]; pond.view.halfW = halfW; }
+}
+
+// ---------- the water and the koi ----------
+const pond = createPond(document.getElementById('c'), { stream: true });
+layout();
+let lastSize = [innerWidth, innerHeight];
+addEventListener('resize', () => {    // phones resize a little as the address bar slides: only re-lay for real changes
+  if (innerWidth !== lastSize[0] || Math.abs(innerHeight - lastSize[1]) > lastSize[1]*.2) { lastSize = [innerWidth, innerHeight]; layout(); }
+});
+if (pond) {
+  const { addDrop, addLine } = pond;
+  const koi = { x: 0, y: 0, a: Math.PI/2, av: 0, sp: 0, bank: 0, phase: 0, burst: 0, ky: null, dir: 1, lean: 0, hold: 0, wakeIn: 0 };
+  pond.koiBody(koi, '/pond/koi-ghost.webp');
+  const koiSize = () => { const L = clamp(Math.min(G.vw, G.vh)*.3, 150, 270); return [L, L*koi.ar]; };
+
+  // pearl petals afloat all down the page; the current carries the ones in the stream
+  const petals = Array.from({ length: Math.round(G.height/G.vh*6) }, () => ({
+    x: rnd(0, G.vw), y: rnd(0, G.height), rot: rnd(0, 6.3), spin: rnd(-.15, .15), size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3) }));
+  function stepPetals(dt) {
+    for (const q of petals) {
+      let vx = 5 + 3*Math.sin(T*.07 + q.ph), vy = 2.5*Math.sin(T*.05 + q.ph*1.7);
+      const off = Math.abs(q.x - pathX(q.y));
+      if (off < G.halfW) {
+        const dx = pathDX(q.y), m = 1/Math.hypot(dx, 1), f = 28*(1 - off/G.halfW);
+        vx = vx*.3 + dx*m*f; vy = vy*.3 + m*f;
+      }
+      q.x += vx*dt; q.y += vy*dt; q.rot += (q.spin + .05*Math.sin(T*.3 + q.ph))*dt;
+      if (q.x < -20) q.x = G.vw + 20; if (q.x > G.vw + 20) q.x = -20;
+      if (q.y > G.height + 20) q.y = -20; if (q.y < -20) q.y = G.height + 20;
+    }
+  }
+
+  // the pointer stirs the water as on the landing page; a tap makes a splash. A hovering cursor also draws the koi's eye.
+  let prev = null, cursor = null;
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY, t: T };
+    if (prev && e.timeStamp - prev.t < 200) {
+      const d = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+      if (d >= 2) addLine(prev.x, prev.y, e.clientX, e.clientY, 4.5, -2.2 * clamp(.35*d, 4, 16) * TS);
+    }
+    prev = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  });
+  document.documentElement.addEventListener('pointerleave', () => cursor = prev = null);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') cursor = prev = null; });
+  addEventListener('pointerdown', e => { if (!e.target.closest('a')) addDrop(e.clientX, e.clientY, 13.5, 240); });
+
+  // a ring of ripple spreading from under a pad's rim
+  function ring(x, y, r) {
+    for (let j = 0; j < 16; j++) {
+      const a0 = j/16*Math.PI*2, a1 = (j + 1)/16*Math.PI*2;
+      addLine(x + r*Math.cos(a0), y + r*Math.sin(a0), x + r*Math.cos(a1), y + r*Math.sin(a1), 4, 30);
+    }
+  }
+
+  let T = 0, last = performance.now(), rainIn = 1;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000) * TS; last = now; T += dt;
+    const sc = scrollY, { vh, D, Y0, lastY, halfW } = G;
+    pond.view.scroll = sc;
+    if ((rainIn -= dt) <= 0) { addDrop(rnd(0, G.vw), rnd(0, vh), 4.5, 70); rainIn = rnd(.9, 2.4); }   // the odd drop falls on its own
+
+    // where the koi should be: level with the middle of the screen, but lingering near each stop (the sine eases it in and out)
+    const u = sc + vh*.5, start = vh*.44;
+    let goal = clamp(u - .72*D/(2*Math.PI) * Math.sin(2*Math.PI*(u - Y0)/D), start, lastY);
+    if (reduce.matches) goal = start;                                       // reduced motion: the koi rests at the top
+    if (koi.ky === null) koi.ky = goal;
+    // follow it smoothly; just after reaching a pad it pauses, unless you have scrolled on well past that pad
+    const rate = T < koi.hold && Math.abs(goal - koi.holdY) < .25*D ? .35 : 3.2;
+    const before = koi.ky; koi.ky += (goal - koi.ky) * Math.min(1, dt*rate);
+    const vy = dt ? (koi.ky - before) / dt : 0;
+    if (Math.abs(goal - koi.ky) > 3) koi.dir = Math.sign(goal - koi.ky);   // scrolling back: it turns and swims back
+
+    // lean toward a nearby cursor, never leaving the stream
+    let leanGoal = 0;
+    if (cursor && T - cursor.t < 4 && !reduce.matches) {
+      const near = clamp(1 - Math.abs(sc + cursor.y - koi.ky) / (vh*.45), 0, 1);
+      leanGoal = clamp((cursor.x - pathX(koi.ky)) * .3, -halfW*.5, halfW*.5) * near;
+    }
+    koi.lean += (leanGoal - koi.lean) * Math.min(1, dt*1.5);
+    koi.x = pathX(koi.ky) + koi.lean; koi.y = koi.ky - sc;
+
+    // face the way it swims along the stream (a little toward the cursor too); turning bends the body, as on the landing page
+    const want = Math.atan2(koi.dir, koi.dir*pathDX(koi.ky)) - koi.dir*clamp(koi.lean/halfW, -.6, .6)*.4;
+    const turn = clamp(wrap(want - koi.a) * 1.8, -2.6, 2.6);
+    koi.av += (turn - koi.av) * Math.min(1, dt*3);
+    koi.a += koi.av * dt;
+    koi.bank += (clamp(koi.av*.5, -.55, .55) - koi.bank) * Math.min(1, dt*2.5);
+    koi.sp += (Math.abs(vy) - koi.sp) * Math.min(1, dt*4);
+    const [L, Hh] = koi.ready ? koiSize() : [1, 1];
+    koi.phase += dt * (3 + Math.min(koi.sp, 900) / L * 11);                 // faster tail beat when faster
+    if (koi.tailX !== undefined && koi.sp > 25 && (koi.wakeIn -= dt) <= 0) { addDrop(koi.tailX, koi.tailY, 7.5, 6); koi.wakeIn = rnd(.35, .7); }
+
+    // reaching a pad: a short pause, a ripple spreads from under it and its label glows while the koi is there
+    stops.forEach(s => {
+      const d = Math.abs(koi.ky - s.y);
+      if (d < 12 && !s.reached && !reduce.matches) { s.reached = true; koi.hold = T + .9; koi.holdY = s.y; ring(s.x, s.y - sc, G.R*.92); }
+      else if (d > .3*D) s.reached = false;
+      s.el.classList.toggle('here', d < .16*D && !reduce.matches);
+    });
+
+    if (koi.ready) pond.buildMesh(koi, L, Hh);
+    pond.drawWater(dt, T, koi.ready ? [koi] : []);
+    stepPetals(dt);
+    pond.drawPetals(petals.filter(q => q.y > sc - 30 && q.y < sc + vh + 30), -sc);
+    pond.drawTop(T);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
