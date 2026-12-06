@@ -37,7 +37,7 @@
   --ink: #4a2a3a; --name-a: #5b2742; --name-b: #c0688a;
   --pill-ink: #46283a; --pill-bg: rgba(255,246,249,.34); --pill-bg-h: rgba(255,249,251,.52); --pill-drop: rgba(96,44,66,.14);
   --edge-pearl: rgba(246,220,230,.9); --edge-ink: rgba(160,112,134,.5); --focus: #8c4a68;
-  --shade: rgb(80,36,56); --shade-2: rgb(70,30,48); --ring: rgba(255,255,255,.5); --glow: rgba(255,236,244,.7); --pool: rgb(92,46,44);
+  --shade: rgb(80,36,56); --shade-2: rgb(70,30,48); --ring: rgba(255,255,255,.5); --glow: rgba(255,236,244,.7); --pool: rgb(58,42,56);
 }
 :root[data-rose][data-mode=night] {
   --bg-a: #2f1b1e; --bg-b: #231316; --bg-c: #180b0e;

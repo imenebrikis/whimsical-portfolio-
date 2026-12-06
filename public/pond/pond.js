@@ -8,12 +8,34 @@
 // day or night, switched by tapping the sun's or the moon's reflection, and rose quartz over either (pond.toggleRose()).
 // The water fades between them in about 2 s (at once with reduced motion); at day, not rose, every shader gives exactly the old colours.
 
-const NOISE = `
+// (exported: /work's pond bed uses it too)
+export const NOISE = `
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*f*(f*(f*6.-15.)+10.);
   return mix(mix(h(i),h(i+vec2(1,0)),u.x), mix(h(i+vec2(0,1)),h(i+1.),u.x), u.y); }
 float fbm(vec2 p, int o){ float s=0., a=.5; mat2 m=mat2(1.6,1.2,-1.2,1.6);
   for(int i=0;i<o;i++){ s+=a*n(p); p=m*p; a*=.5; } return s; }`;
+
+// the net of light on the floor (needs NOISE; exported: /work's stones catch it too)
+export const CAUSTICS = `
+vec2 jitter(vec2 c){ return vec2(h(c), h(c + 17.3)); }
+// distance between the nearest and second-nearest of a field of slowly orbiting points: ~0 on the cell edges
+float cellEdge(vec2 p, float t){
+  vec2 i = floor(p), f = fract(p); float d1 = 9., d2 = 9.;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
+    vec2 o = vec2(x, y), j = jitter(i + o);
+    vec2 r = o + .5 + .38*sin(t*(.5 + .7*j) + 6.283*j) - f;
+    float d = dot(r, r);
+    if(d < d1){ d2 = d1; d1 = d; } else if(d < d2) d2 = d;
+  }
+  return sqrt(d2) - sqrt(d1);
+}
+// sunlight focused into a drifting net of thin bright threads, with a soft pool around each
+float threads(vec2 p, float t){
+  p += (vec2(n(p*1.7 + vec2(t*.2, 0.)), n(p*1.7 + vec2(4.1, -t*.16))) - .5) * .6;
+  float e = cellEdge(p, t);
+  return (exp(-e*e*400.) + .3*exp(-e*6.)) * (.4 + .8*n(p*.9 - t*.1));
+}`;
 
 // uNight, uRose: 0 … 1, faded by the pond. TONE(day, night, rose day, rose night): at 0, 0 it is the day value exactly
 const MODE = `
@@ -123,24 +145,7 @@ float flowH(vec2 w, float t){
 #define TW(v) (v)
 #define GLINT .55
 #endif
-vec2 jitter(vec2 c){ return vec2(h(c), h(c + 17.3)); }
-// distance between the nearest and second-nearest of a field of slowly orbiting points: ~0 on the cell edges
-float cellEdge(vec2 p, float t){
-  vec2 i = floor(p), f = fract(p); float d1 = 9., d2 = 9.;
-  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
-    vec2 o = vec2(x, y), j = jitter(i + o);
-    vec2 r = o + .5 + .38*sin(t*(.5 + .7*j) + 6.283*j) - f;
-    float d = dot(r, r);
-    if(d < d1){ d2 = d1; d1 = d; } else if(d < d2) d2 = d;
-  }
-  return sqrt(d2) - sqrt(d1);
-}
-// sunlight focused into a drifting net of thin bright threads, with a soft pool around each
-float threads(vec2 p, float t){
-  p += (vec2(n(p*1.7 + vec2(t*.2, 0.)), n(p*1.7 + vec2(4.1, -t*.16))) - .5) * .6;
-  float e = cellEdge(p, t);
-  return (exp(-e*e*400.) + .3*exp(-e*6.)) * (.4 + .8*n(p*.9 - t*.1));
-}
+${CAUSTICS}
 // a gentle swell that never stops: a few long, slow waves crossing the pond (returns the surface slope)
 vec2 swell(vec2 p, float t){
   vec2 s = vec2(0), k;
@@ -497,7 +502,8 @@ export function createPond(canvas, { stream = false } = {}) {
   let acc = 0;
   // under (optional): a page's own shadows for the floor, drawn after the koi's, so the water bends them the same way; it is given
   // a function that binds the floor again (it may draw elsewhere first) and must leave TEXTURE0 active and the blend equation ADD
-  function drawWater(dt, T, order, under) {
+  // floor (optional): a page's own things lying on the floor (stones, moss), drawn into it before every shadow (premultiplied, TEXTURE0)
+  function drawWater(dt, T, order, under, floor) {
     stepFade();
     gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
     let fy = 0;
@@ -514,6 +520,7 @@ export function createPond(canvas, { stream = false } = {}) {
     gl.blitFramebuffer(0, fy, sceneT.w, fy + sceneT.h, 0, 0, sceneT.w, sceneT.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fishT.f); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (floor) { gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.f); gl.viewport(0, 0, sceneT.w, sceneT.h); floor(); }
     gl.useProgram(koiP.p); gl.uniform2f(koiP.u.uRes, W(), H()); gl.uniform1i(koiP.u.uTex, 0); tone(koiP);
     for (const pass of [1, 0]) for (const k of order) {     // soft shadows on the floor first, then the koi
       gl.bindFramebuffer(gl.FRAMEBUFFER, pass ? sceneT.f : fishT.f); gl.viewport(0, 0, sceneT.w, sceneT.h);

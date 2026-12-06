@@ -22,16 +22,27 @@
   header h1 { padding-top: clamp(84px, 13vh, 130px); font-size: clamp(4rem, 11.5vw, 13.5rem); }
   .hint { margin: clamp(14px, 1.667vw, 27px) 0 0; text-wrap: balance; font: 400 clamp(15px, 1.25vw, 18px)/1.5 Geist, system-ui, sans-serif; letter-spacing: .06em; opacity: var(--soft); }
 
-  /* the page: as tall as the stream; pads and plant clusters are placed on it by the script */
+  /* the page: as tall as the stream; pads are placed on it by the script (stones and moss lie on the floor, drawn with the water) */
   #world { position: relative; overflow: hidden; pointer-events: none; min-height: 100vh; }
   .stop, .leaf { position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); }
-  /* layering: plain pads lie under the project pads, a few lie over their rim; the tall plants stand above them all */
-  .stop { z-index: 1; } .leaf.over { z-index: 2; } .cluster { z-index: 3; }
+  /* layering: plain pads lie under the project pads, a few lie over their rim */
+  .stop { z-index: 1; } .leaf.over { z-index: 2; }
   .float { position: absolute; inset: 0; animation: float var(--fd) ease-in-out var(--fdel) infinite alternate; }
   .pad { position: absolute; inset: 0; transform: rotate(var(--rot)); animation: turn var(--td) ease-in-out var(--fdel) infinite alternate;
          filter: drop-shadow(5px 9px 9px rgba(30,48,80,.26)); }
   .pad img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; }
-  .pad .lily { transform: scaleX(var(--flip)); filter: var(--tone, none); }   /* --tone: each leaf's own shade (tone() below) */
+  /* --tone: each leaf's own shade (tone() below); --wet: the leaf sitting in the water, not pasted on it (#wet, #wet-r) */
+  .pad .lily { transform: scaleX(var(--flip)); filter: var(--tone, ) var(--wet); }
+  /* a faint sky sheen sliding slowly over each pad, as over the water round it: a soft light patch, kept to the leaf by its own picture
+     (--src), drifting the same way on every pad whichever way the pad is turned */
+  .pad .sheen { position: absolute; inset: 0; overflow: hidden; transform: scaleX(var(--flip)); mix-blend-mode: screen; opacity: var(--sheen-o);
+                -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+  .pad .sheen::before { content: ''; position: absolute; inset: -60%; transform: scaleX(var(--flip)) rotate(calc(var(--rot) * -1));
+                        background: radial-gradient(22% 13% at 50% 50%, var(--sheen), transparent);
+                        animation: sheen var(--sd) ease-in-out var(--fdel) infinite alternate; }
+  :root { --wet: url(#wet); --sheen: rgb(236,244,255); --sheen-o: .2; }
+  :root[data-mode=night] { --sheen: rgb(150,178,228); --sheen-o: .12; }
+  :root[data-rose] { --wet: url(#wet-r); --sheen: rgb(255,240,232); }
   /* a lotus resting on its pad's rim, as the flowers sit on the pads at playwithvivian.com: about half on the leaf and half over
      the water, seen from above, with a soft close shadow. It lies on the pad, so it drifts and turns with it. */
   .pad .bloom { left: var(--lx); top: var(--ly); width: 45%; height: 45%; translate: -50% -50%; rotate: var(--lr);
@@ -45,107 +56,56 @@
     box-shadow: 0 0 0 1px var(--ring), 0 0 24px 7px var(--glow), 0 4px 18px var(--pill-drop), inset 0 1px 0 var(--ring); }
   .soon::after { content: none; }
 
-  /* plants: each stem rises out of the water (whole above the waterline, seen through the water below it), casts a soft shadow and sways from the base */
   /* (with WebGL every leaf's shadow lies on the pond floor, drawn by the script, so the ripples bend it; these drop shadows are for
      when there is no WebGL. A pad lying over another keeps a small one, as its floor shadow can't fall on the pad under it) */
-  .gl .pad, .gl .cluster { filter: none; }
-  .gl .leaf.over .pad { filter: drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)); }
-  /* by night the leaves and flowers are moonlit (darker, cooler, a little greyer) and the stems under the water sink into the dark */
-  .gl .pad, .gl .cluster, .gl .under { transition: filter 2s ease-in-out, opacity 2s ease-in-out; }
-  .gl[data-mode=night] :is(.pad, .cluster) { filter: brightness(.68) saturate(.8) hue-rotate(6deg); }
-  .gl[data-mode=night] .leaf.over .pad { filter: drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)) brightness(.68) saturate(.8) hue-rotate(6deg); }
-  .gl[data-mode=night] .under { opacity: .5; }
-  .cluster { position: absolute; width: 0; height: 0; filter: drop-shadow(14px 9px 8px rgba(30,48,80,.2)); --wl: .13; }   /* --wl: the waterline, × its height */
-  /* one plant per cluster: the stems rise from one base, lean across each other, and are painted back to front;
-     the pieces at the back sit a little higher and paler, as further away */
-  /* --m: a second mask: a V cut into a leaf where a lotus stem passes through it, or one half of a lotus split at the base of its
-     head (its stem goes behind the leaf, through the cut; its head is in front) */
-  .stem { position: absolute; bottom: calc(var(--hc) * var(--oy)); left: calc(var(--hc) * var(--ox)); height: calc(var(--hc) * var(--rh)); width: auto;
-          translate: calc(var(--sx) * -100%) 0; transform-origin: calc(var(--sx) * 100%) 100%; scale: var(--flip) 1; rotate: var(--lean);
-          --m: linear-gradient(#000, #000);
-          --w: calc(var(--hc) * (var(--wl) - var(--oy)));                  /* the waterline, up from its own foot */
-          -webkit-mask-image: var(--m), linear-gradient(to top, transparent calc(var(--w) - 1px), #000 calc(var(--w) + 1px));
-          mask-image: var(--m), linear-gradient(to top, transparent calc(var(--w) - 1px), #000 calc(var(--w) + 1px));
-          -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-          -webkit-mask-composite: source-in; mask-composite: intersect;
-          animation: sway var(--sd) ease-in-out var(--sdel) infinite alternate; }
-  .stem.head { --m: linear-gradient(to bottom, #000 var(--cut), transparent var(--cut)); }
-  .stem.tail { --m: linear-gradient(to bottom, transparent var(--cut), #000 var(--cut)); }
-  .stem { filter: var(--tone, none); }
-  .stem.back { filter: saturate(.82) brightness(1.04) var(--tone, ); }
-  /* below the waterline: the same stems, seen through the water: darker, bluer, softer and lower in contrast (#under), wobbling
-     a little with the ripples and fading out with depth. Drawn 1.5× as long (stretched down from the surface, so they bend a
-     little there, as through water); blurrier the deeper: a sharper copy near the surface crossfades into a blurred one below */
-  .under { position: absolute; left: calc(var(--hc) * -.45); width: calc(var(--hc) * .9); top: calc(var(--hc) * var(--wl) * -1); height: calc(var(--hc) * (var(--wl) * 1.5 + .04));
-           overflow: hidden; filter: url(#under); }
-  .under .band { position: absolute; inset: 0; --bm: linear-gradient(#000 12%, transparent 62%); -webkit-mask-image: var(--bm); mask-image: var(--bm); }
-  .under .band.deep { --bm: linear-gradient(transparent 12%, #000 62%); filter: blur(calc(var(--hc) * .009)); mix-blend-mode: plus-lighter; }
-  .under .at { position: absolute; left: 50%; top: calc(var(--hc) * var(--wl)); transform-origin: 0 calc(var(--hc) * var(--wl) * -1); scale: 1 1.5;
-               animation: wobble 2.6s ease-in-out infinite alternate; }
-  .stem.sub { filter: none; --dm: linear-gradient(to top, transparent max(1px, var(--w) - var(--hc) * .13), rgba(0,0,0,.3) calc(var(--w) - var(--hc) * .1), rgba(0,0,0,.6) calc(var(--w) - var(--hc) * .05), rgba(0,0,0,.85) var(--w));
-              -webkit-mask-image: var(--dm); mask-image: var(--dm); }
-  /* grass under the water: the bit of each clump below the surface drawn on down (stretched from the waterline, so its blades carry
-     on toward their roots) to about .07 of the plant's height, fading out with depth, like the stems */
-  .stem.sub.grass { transform-origin: calc(var(--sx) * 100%) calc(100% - var(--w)); scale: var(--flip) calc(.047 / (var(--wl) - var(--oy)));
-                    --dm: linear-gradient(to top, transparent, rgba(0,0,0,.4) calc(var(--w) * .45), rgba(0,0,0,.85) var(--w)); }
-  /* under the water, everything takes on the water's own colour in each mode */
-  :root[data-mode=night] .under { filter: url(#under-n); }
-  :root[data-rose] .under { filter: url(#under-r); }
-  :root[data-rose][data-mode=night] .under { filter: url(#under-rn); }
-  @keyframes wobble { from { transform: skewX(-4deg) scaleY(.98); } to { transform: skewX(4deg) scaleY(1.01); } }
-  /* grounding each plant on the water where its stems go in: a darker soft shadow, a soft ripple ring round the stems, and a few
-     clumps of grass (in .stem, swaying from their foot) */
-  .ground { position: absolute; left: calc(var(--hc) * -.25); width: calc(var(--hc) * .5); bottom: calc(var(--hc) * (var(--wl) - .07)); height: calc(var(--hc) * .14); }
-  .ground::before, .ground::after { content: ''; position: absolute; border-radius: 50%; }
-  .ground::before { inset: -40% -20% -70% -10%; border-radius: 0; filter: blur(calc(var(--hc) * .035)); rotate: var(--gr);
-                    --p: var(--pool);   /* (the mode's: /pond/mode.css) */
-                    background: radial-gradient(40% 34% at 50% 44%, color-mix(in srgb, var(--p) 42%, transparent), color-mix(in srgb, var(--p) 24%, transparent) 40%, color-mix(in srgb, var(--p) 8%, transparent) 75%, color-mix(in srgb, var(--p) 0%, transparent)),
-                                radial-gradient(28% 24% at 67% 55%, color-mix(in srgb, var(--p) 26%, transparent), color-mix(in srgb, var(--p) 10%, transparent) 55%, color-mix(in srgb, var(--p) 0%, transparent)),
-                                radial-gradient(20% 20% at 31% 38%, color-mix(in srgb, var(--p) 20%, transparent), color-mix(in srgb, var(--p) 0%, transparent)); }
-  /* and under each clump of grass a soft, irregular shadow of the same kind, a little toward the light's side, so the two merge */
-  .gshade { position: absolute; left: calc(var(--hc) * var(--ox)); bottom: calc(var(--hc) * (var(--wl) - .045)); width: calc(var(--hc) * var(--gw)); height: calc(var(--hc) * .075);
-            translate: -42% 0; rotate: var(--gr); filter: blur(calc(var(--hc) * .022));
-            background: radial-gradient(50% 50% at 46% 50%, color-mix(in srgb, var(--pool) 30%, transparent), color-mix(in srgb, var(--pool) 12%, transparent) 60%, color-mix(in srgb, var(--pool) 0%, transparent)),
-                        radial-gradient(30% 40% at 70% 60%, color-mix(in srgb, var(--pool) 18%, transparent), color-mix(in srgb, var(--pool) 0%, transparent)); }
-  .ground::after { inset: 14% 5%; background: radial-gradient(closest-side, rgba(255,255,255,0) 76%, rgba(255,255,255,.18) 87%, rgba(255,255,255,0) 98%);
-                   --rm: conic-gradient(from var(--ra), #000, rgba(0,0,0,.2) 25%, #000 50%, rgba(0,0,0,.35) 78%, #000); -webkit-mask-image: var(--rm); mask-image: var(--rm);
-                   animation: ripple 6.5s ease-in-out var(--sdel) infinite alternate; }
-  @keyframes ripple { from { transform: scale(.95); opacity: .65; } to { transform: scale(1.05); opacity: 1; } }
-
+  /* and with WebGL, a tight dark contact shadow right under each pad's edge, on the water, toward the light's side (--cx, --cy: that
+     offset turned back by the pad's own turn), over the soft one on the floor */
+  .gl .pad { --contact: drop-shadow(var(--cx) var(--cy) calc(var(--r) * .018) color-mix(in srgb, var(--shade-2) 55%, transparent)); filter: var(--contact); }
+  .gl .leaf.over .pad { filter: var(--contact) drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)); }
+  /* by night the leaves and flowers are moonlit (darker, cooler, a little greyer) */
+  .gl .pad { transition: filter 2s ease-in-out; }
+  .gl[data-mode=night] .pad { filter: var(--contact) brightness(.68) saturate(.8) hue-rotate(6deg); }
+  .gl[data-mode=night] .leaf.over .pad { filter: var(--contact) drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)) brightness(.68) saturate(.8) hue-rotate(6deg); }
   @keyframes float { from { transform: translate(calc(var(--dx) * -1), calc(var(--dy) * -.5)); } to { transform: translate(var(--dx), var(--dy)); } }
   @keyframes turn  { from { transform: rotate(calc(var(--rot) - 3deg)); } to { transform: rotate(calc(var(--rot) + 3deg)); } }
-  @keyframes sway  { from { transform: rotate(-1.5deg); } to { transform: rotate(1.7deg); } }
-  @media (prefers-reduced-motion: reduce) { .float, .pad, .stem, .ground::after, .under .at { animation: none; } .tag .pill, .gl .pad, .gl .cluster, .gl .under { transition: none; } }
+  @keyframes sheen { from { translate: -30% -14%; } to { translate: 30% 14%; } }
+  @media (prefers-reduced-motion: reduce) { .float, .pad, .pad .sheen::before { animation: none; } .tag .pill, .gl .pad { transition: none; } }
 </style>
 </head>
 <body>
 <canvas id="c" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-  <!-- the stems under the water: a ripple-shaped wobble, a little blur, then darker, toward the water's blue, lower in contrast -->
-  <filter id="under" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".02 .14" numOctaves="1" seed="4" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="d"/>
-    <feGaussianBlur in="d" stdDeviation="1.1" result="b"/>
-    <feColorMatrix in="b" type="matrix" values=".4 0 0 .1 .06  0 .45 0 .12 .12  0 0 .4 .1 .3  0 0 0 1 0"/>
+  <!-- a pad sitting in the water, not pasted on it: a touch softer, graded toward the scene's cool light, with a thin darker wet band
+       just inside its edge and a faint bright line of water hugging it outside (in css px). #wet-r: the same in rose quartz's warm light -->
+  <filter id="wet" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation=".45" result="soft"/>
+    <feColorMatrix in="soft" type="matrix" values=".88 0 0 0 .05  0 .89 0 0 .068  0 0 .88 0 .1  0 0 0 1 0" result="graded"/>
+    <feMorphology in="SourceAlpha" operator="erode" radius="2.4" result="in"/>
+    <feGaussianBlur in="in" stdDeviation="1.3"/>
+    <feComposite in="SourceAlpha" operator="arithmetic" k2="1" k3="-1" result="rim"/>
+    <feFlood flood-color="#0f2419" flood-opacity=".5"/>
+    <feComposite in2="rim" operator="in" result="dark"/>
+    <feMorphology in="SourceAlpha" operator="dilate" radius="1"/>
+    <feGaussianBlur stdDeviation="1"/>
+    <feComposite in2="SourceAlpha" operator="out" result="line"/>
+    <feFlood flood-color="#f4f9ff" flood-opacity=".22"/>
+    <feComposite in2="line" operator="in" result="bright"/>
+    <feMerge><feMergeNode in="bright"/><feMergeNode in="graded"/><feMergeNode in="dark"/></feMerge>
   </filter>
-  <!-- the same, toward the water of the other modes: night's navy, rose quartz's peach, and its dusky night -->
-  <filter id="under-n" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".02 .14" numOctaves="1" seed="4" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="d"/>
-    <feGaussianBlur in="d" stdDeviation="1.1" result="b"/>
-    <feColorMatrix in="b" type="matrix" values=".3 0 0 0 .02  0 .25 0 0 .03  0 0 .3 0 .14  0 0 0 1 0"/>
-  </filter>
-  <filter id="under-r" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".02 .14" numOctaves="1" seed="4" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="d"/>
-    <feGaussianBlur in="d" stdDeviation="1.1" result="b"/>
-    <feColorMatrix in="b" type="matrix" values=".3 0 0 0 .5  0 .3 0 0 .34  0 0 .3 0 .33  0 0 0 1 0"/>
-  </filter>
-  <filter id="under-rn" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency=".02 .14" numOctaves="1" seed="4" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="d"/>
-    <feGaussianBlur in="d" stdDeviation="1.1" result="b"/>
-    <feColorMatrix in="b" type="matrix" values=".25 0 0 0 .1  0 .2 0 0 .02  0 0 .2 0 .06  0 0 0 1 0"/>
+  <filter id="wet-r" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation=".45" result="soft"/>
+    <feColorMatrix in="soft" type="matrix" values=".88 0 0 0 .1  0 .88 0 0 .08  0 0 .88 0 .075  0 0 0 1 0" result="graded"/>
+    <feMorphology in="SourceAlpha" operator="erode" radius="2.4" result="in"/>
+    <feGaussianBlur in="in" stdDeviation="1.3"/>
+    <feComposite in="SourceAlpha" operator="arithmetic" k2="1" k3="-1" result="rim"/>
+    <feFlood flood-color="#26180f" flood-opacity=".45"/>
+    <feComposite in2="rim" operator="in" result="dark"/>
+    <feMorphology in="SourceAlpha" operator="dilate" radius="1"/>
+    <feGaussianBlur stdDeviation="1"/>
+    <feComposite in2="SourceAlpha" operator="out" result="line"/>
+    <feFlood flood-color="#fff6f0" flood-opacity=".22"/>
+    <feComposite in2="line" operator="in" result="bright"/>
+    <feMerge><feMergeNode in="bright"/><feMergeNode in="graded"/><feMergeNode in="dark"/></feMerge>
   </filter>
   <!-- an older leaf: its edges faintly yellowed, fading in from the rim -->
   <filter id="aged" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">   <!-- the rim: a share of the leaf's size -->
@@ -164,7 +124,7 @@
 </header>
 <main id="world" aria-label="projects"></main>
 <script type="module">
-import { createPond } from '/pond/pond.js';
+import { createPond, NOISE, CAUSTICS } from '/pond/pond.js';
 
 // Everything grows from projects.json: one pad per project, then a "more soon" pad; the stream and the page are as long as that.
 const projects = await fetch('/work/projects.json').then(r => r.json());
@@ -179,21 +139,27 @@ const hash = i => { const s = Math.sin(i*127.1 + 311.7) * 43758.5453; return s -
 
 // ---------- the stops: a pad per project, a pill on each. Every other stop has a lotus, on a notched pad (lily-2 / lily-3): it rests
 // on the pad's rim, about half on the leaf, up and away from the stream and the label, as the flowers sit on the pads at
-// playwithvivian.com; the pad is turned so its cut points elsewhere round the rim. The other stops have a whole pad (lily-1). ----------
+// playwithvivian.com; the pad is turned so its cut points elsewhere round the rim. The other stops have a pink-edged pad. ----------
 // a pad's drift, sway and look, from a seed (the same on every visit); rot: its turn in degrees, by default its own
 // each leaf's own shade, as her pads vary at playwithvivian.com, fixed per leaf (from its seed): deeper and darker, lighter and
 // fresher, a warmer olive or yellow-green, or older with its edges faintly yellowed; all within the page's muted greens
+// (the pink-edged pads, with their own lotus and pinks, only a little lighter or deeper, a little more or less saturated: no hue turns)
+const PINK = /lotus-pad|pink-pad/;
 function tone(img, s) {
   const k = hash(s + 70), f = (a, b) => (a + (b - a)*hash(s + 71)).toFixed(3);
-  img.style.setProperty('--tone',
+  img.style.setProperty('--tone', PINK.test(img.getAttribute('src')) ? `brightness(${f(.92, 1.06)}) saturate(${f(.9, 1.04)})` :
     k < .3  ? `brightness(${f(.82, .9)}) saturate(${f(1, 1.06)}) hue-rotate(${f(2, 6)}deg)` :
     k < .58 ? `brightness(${f(1.05, 1.12)}) saturate(${f(.9, 1)}) hue-rotate(${f(-4, 0)}deg)` :
     k < .84 ? `hue-rotate(${f(-20, -11)}deg) saturate(${f(.84, .95)}) brightness(${f(.96, 1.04)})` :
               `url(#aged) hue-rotate(${f(-12, -7)}deg) saturate(${f(.8, .88)}) brightness(${f(.96, 1.02)})`);
 }
+// (cx, cy: its contact shadow's offset, down and to the right on screen as the light falls, turned back into the pad's own turned frame;
+// sd: how slowly the sky's sheen slides over it)
 function padLook(el, s, rot = hash(s)*360, flip = hash(s + .5) > .5 ? -1 : 1) {
+  const a = -rot*Math.PI/180, [x, y] = [.012, .022], px = v => `calc(var(--r) * ${v.toFixed(4)})`;
   const v = { rot: `${Math.round(rot)}deg`, flip, fd: `${(4.5 + 3*hash(s + 1)).toFixed(1)}s`, td: `${(7 + 5*hash(s + 2)).toFixed(1)}s`,
-              fdel: `${(-8*hash(s + 3)).toFixed(1)}s`, dx: `${(3 + 4*hash(s + 4)).toFixed(1)}px`, dy: `${(3 + 4*hash(s + 5)).toFixed(1)}px` };
+              fdel: `${(-8*hash(s + 3)).toFixed(1)}s`, dx: `${(3 + 4*hash(s + 4)).toFixed(1)}px`, dy: `${(3 + 4*hash(s + 5)).toFixed(1)}px`,
+              cx: px(x*Math.cos(a) - y*Math.sin(a)), cy: px(x*Math.sin(a) + y*Math.cos(a)), sd: `${(10 + 6*hash(s + 8)).toFixed(1)}s` };
   for (const k in v) el.style.setProperty('--' + k, v[k]);
 }
 // measured from the images: the deepest point of each lily's cut and its mouth, in pad radii from the pad's centre (y down)
@@ -202,6 +168,8 @@ const stops = [...projects, null].map((p, i) => {
   const el = document.createElement('section');
   el.className = 'stop'; el.dataset.g = 's' + i;
   const side = i % 2 ? -1 : 1, bloom = i % 2 === 0, lily = bloom ? (i % 4 ? 3 : 2) : 1, flip = hash(i + .5) > .5 ? -1 : 1;
+  // the other stops lie on a pink-edged pad, a little larger or smaller than R: the lotus pad, or a mottled one
+  const pad = bloom ? `lily-${lily}` : i % 4 === 1 ? 'lotus-pad-b' : 'pink-pad-2', k = bloom ? 1 : i % 4 === 1 ? 1.06 : .96;
   if (bloom) {
     const [[ax, ay], [mx, my]] = NOTCH[lily].map(([x, y]) => [x*flip, y]);       // the lily is mirrored inside its pad
     const phi = (-90 - 30*side + 16*hash(i + 6) - 8)*Math.PI/180;                // where the flower lies, round the rim
@@ -211,7 +179,7 @@ const stops = [...projects, null].map((p, i) => {
     for (const [k, v] of Object.entries({ lx: `${((1 + .78*Math.cos(phi - rot))*50).toFixed(1)}%`, ly: `${((1 + .78*Math.sin(phi - rot))*50).toFixed(1)}%`,
          lr: `${Math.round(-rot*180/Math.PI + 30*hash(i + 7) - 15)}deg` })) el.style.setProperty('--' + k, v);
   } else padLook(el, i, hash(i)*360, flip);
-  el.innerHTML = `<div class="float"><div class="pad"><img class="lily" alt="" src="/pond/lily-${lily}.webp">${
+  el.innerHTML = `<div class="float"><div class="pad" style="--src: url(/pond/${pad}.webp)"><img class="lily" alt="" src="/pond/${pad}.webp"><i class="sheen"></i>${
     bloom ? '<img class="bloom" alt="" src="/pond/lotus.webp">' : ''}</div><div class="tag"></div></div>`;
   tone(el.querySelector('.lily'), i*5 + 2);
   const tag = el.querySelector('.tag');
@@ -222,91 +190,25 @@ const stops = [...projects, null].map((p, i) => {
     tag.innerHTML = '<span class="pill soon">more soon</span><a class="pill back" href="/">back to the pond</a>';
   }
   world.appendChild(el);
-  return { el, x: 0, y: 0 };
+  return { el, k, x: 0, y: 0 };
 });
 
-// ---------- tall plants seen from the side, one plant per cluster as in the inspiration: the stems rise from one base and lean
-// across each other, painted back to front. A lotus rises through a V cut into a leaf: its stem passes behind the leaf and shows
-// in the cut, its head stands in front of the leaf. ----------
-const PIECES = { 'leaf-tall-1': [.44, 649/958], 'leaf-tall-2': [.376, 575/586], 'lotus-stem': [.477, 532/963], 'bud': [.261, 161/770],   // [stem foot across, width / height]
-                 'grass-1': [.521, 212/340], 'grass-2': [.482, 173/340], 'grass-3': [.381, 211/340], 'grass-4': [.376, 143/340] };
-// measured from the images (u across, v down, 0–1): where the lotus and bud heads end, the line each one's stem follows ([v, u]),
-// and the top and bottom of each tall leaf's blade ([u, top v, bottom v])
-const HEAD = { 'lotus-stem': .44, 'bud': .33 }, STEM = [[.436, .498], [.55, .531], [.65, .552], [.75, .552], [.85, .528], [.95, .491], [1, .473]];
-const BUD_STEM = [[0, .5], [.2, .497], [.28, .5], [.32, .476], [.4, .453], [.48, .422], [.56, .366], [.64, .301], [.72, .255], [.8, .239], [1, .261]];
-const BLADE = { 'leaf-tall-1': [[.2, .056, .43], [.3, .031, .41], [.4, .019, .436], [.5, .027, .444], [.6, .004, .42], [.7, .023, .388], [.8, .035, .248]],
-                'leaf-tall-2': [[.2, .055, .292], [.3, .019, .36], [.4, .022, .549], [.5, .009, .505], [.6, .046, .549], [.7, .063, .543], [.8, .101, .481]] };
-// No leaf hides a bud: leaves are moved or turned off the buds rather than cut, and a leaf is cut only where a stem passes through it
-const SETS = [   // back to front: [piece, height (× cluster height), foot x (× cluster height), lean (deg), mirrored, at the back, through leaf #]
-  [['leaf-tall-2', .62, .07, -9, 1, 1], ['leaf-tall-1', .62, -.02, -3, 1, 0], ['lotus-stem', 1, .02, -1, 1, 0, 1], ['bud', .5, -.07, -7, 1, 0]],
-  [['bud', .64, .14, 15, 1, 1], ['leaf-tall-2', .62, -.03, 3, -1, 0], ['lotus-stem', .98, .04, -2, -1, 0, 1], ['leaf-tall-1', .38, -.06, -11, 1, 0]],
-  [['leaf-tall-2', .7, -.03, -8, 1, 1], ['bud', .76, .02, 5, 1, 0, 0], ['leaf-tall-1', .64, -.03, -13, -1, 0]],
-  [['bud', .56, -.14, -16, 1, 1], ['leaf-tall-1', .6, .02, 4, -1, 0], ['lotus-stem', .95, -.035, 2, -1, 0, 1], ['leaf-tall-2', .36, .06, 10, 1, 0]],
+// ---------- mid-sized pad clusters, where the tall plants stood: one between each two stops, swapping sides from gap to gap (across
+// the stream from that gap's group of small pads), and one by the heading. Two or three flat pads, bigger than the small ones and
+// smaller than a stop's, led by a pink-edged pad (the lotus pad most often), the others plain lilies, so the pink stays a minority ----------
+const LEAD = ['lotus-pad-b', 'pink-pad-1', 'lotus-pad-b', 'lotus-pad-a', 'lotus-pad-b', 'lotus-pad-b'];   // each cluster's, in turn
+const MID = [   // per cluster: [x (toward the screen's edge), y, radius (pad radii)], the lead first (it lies over the others)
+  [[0, 0, .8], [-.95, .62, .64], [.5, -1.08, .6]],
+  [[0, 0, .84], [.86, .86, .66]],
+  [[0, 0, .78], [-.82, -.86, .62], [.92, .6, .6]],
+  [[0, 0, .82], [-.55, 1.15, .68]],
+  [[.1, 0, .8], [-.84, -.74, .6], [-.62, .94, .62]],
 ];
-// a point of a piece's image (u, v) in the plant's frame (× cluster height, y down, from the shared foot), and back
-const toPlant = (q, u, v) => { const [sx, ar] = PIECES[q.p], w = ar*q.h, x = q.f*(u - sx)*w, y = (v - 1)*q.h, a = q.lean*Math.PI/180;
-  return [q.x + x*Math.cos(a) - y*Math.sin(a), -q.oy + x*Math.sin(a) + y*Math.cos(a)]; };
-const toImage = (q, X, Y) => { const [sx, ar] = PIECES[q.p], w = ar*q.h, a = q.lean*Math.PI/180, x = X - q.x, y = Y + q.oy;
-  return [sx + q.f*(x*Math.cos(a) + y*Math.sin(a))/w, 1 + (-x*Math.sin(a) + y*Math.cos(a))/q.h]; };
-const lerp = (pts, x, i = 1) => { let k = 1; while (k < pts.length - 1 && pts[k][0] < x) k++;
-  const [x0, ...a] = pts[k - 1], [x1, ...b] = pts[k], t = (x - x0)/(x1 - x0); return a[i - 1] + t*(b[i - 1] - a[i - 1]); };
-// the rounded V cut into the leaf where a stem passes: from above the rim down along the stem, to about half way into the blade
-// for a lotus, to just below the head for a bud (which stands in it, its head in front of the leaf), and wider for a bud
-function vCut(flower, leaf) {
-  const bud = flower.p === 'bud', at = (u, v) => toImage(leaf, ...toPlant(flower, u, v));
-  const line = (bud ? BUD_STEM : STEM).map(([v, u]) => at(u, v)).map(([u, v]) => [v, u]).sort((p, q) => p[0] - q[0]);
-  const uc = lerp(line, .2), top = lerp(BLADE[leaf.p], uc, 1), bot = lerp(BLADE[leaf.p], uc, 2), vd = bud ? at(lerp(BUD_STEM, .39), .39)[1] : top + .6*(bot - top);
-  const u0 = lerp(line, -.02), ua = lerp(line, vd), hw = (bud ? .12 : .055)/(PIECES[leaf.p][1]*leaf.h);   // a lotus cut is some 6 stems wide at the rim
-  const [k, c] = bud ? [.85, .5] : [.3, .55];                   // how its sides bow: a bud's cut stays open longer, then rounds into the stem
-  const P = n => (n*100).toFixed(2);
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path fill-rule='evenodd' d='M-1 -1H101V101H-1Z`
-    + `M${P(u0 - hw)} -2Q${P(ua - hw*k)} ${P(vd*c)} ${P(ua)} ${P(vd)}Q${P(ua + hw*k)} ${P(vd*c)} ${P(u0 + hw)} -2Z'/></svg>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
-}
-const clusters = Array.from({ length: stops.length + 1 }, (_, c) => {
-  const el = world.appendChild(document.createElement('div'));
-  el.className = 'cluster'; el.dataset.g = 't' + c;
-  const m = hash(c + 9) > .5 ? -1 : 1;                                     // some plants the other way round
-  const qs = SETS[c % SETS.length].map(([p, h, x, lean, f, back, through], j) =>
-    ({ p, h, x: x*m, lean: lean*m, f: f*m, back, through, oy: back ? .035 : 0, s: c*7 + j }));
-  const img = (q, cls = '', vars = {}) => {
-    const im = document.createElement('img');
-    im.className = `stem${q.back ? ' back' : ''}${cls}`; im.alt = ''; im.src = `/pond/${q.p}.webp`;
-    if (q.p.startsWith('leaf') && !cls.includes('sub')) tone(im, q.s*3 + 1);   // the tall leaves (not their stalks under the water)
-    const s = q.through !== undefined ? qs[q.through].s : q.s;              // a flower sways with the leaf it rises through
-    for (const [k, val] of Object.entries({ sx: PIECES[q.p][0], rh: q.h, ox: q.x, oy: q.oy, lean: `${q.lean}deg`, flip: q.f,
-         sd: `${(4 + 3*hash(s + 1)).toFixed(1)}s`, sdel: `${(-6*hash(s + 2)).toFixed(1)}s`, ...vars }))
-      im.style.setProperty('--' + k, val);
-    return im;
-  };
-  // its base on the water: the stems under the surface first, then shadow and ripple ring, then grass at the foot, about half the
-  // plant's height: two clumps behind the stems and, on most plants, one in front of them on the other side
-  const under = el.appendChild(document.createElement('div')); under.className = 'under';
-  const ats = ['band', 'band deep'].map(c => {                             // the sharper copy, and the blurred one below it
-    const b = under.appendChild(document.createElement('div')); b.className = c;
-    const a = b.appendChild(document.createElement('div')); a.className = 'at'; return a; });
-  const base = el.appendChild(document.createElement('i')); base.className = 'ground';
-  base.style.setProperty('--sdel', `${(-6*hash(c + 40)).toFixed(1)}s`); base.style.setProperty('--gr', `${(16*hash(c + 43) - 8).toFixed(1)}deg`); base.style.setProperty('--ra', `${Math.round(360*hash(c + 44))}deg`);
-  const tall = Math.max(...qs.map(q => q.h)), side = hash(c + 41) > .5 ? 1 : -1;
-  const grass = (k, x, back, size = 1) => ({ p: `grass-${(c + k) % 4 + 1}`, h: tall*(.45 + .09*hash(c*3 + k))*size, x: x*side,
-    lean: (6*hash(c*5 + k) - 3)*side, f: hash(c*7 + k) > .5 ? -1 : 1, back: 0, oy: back ? .115 : .105, s: 60 + c*3 + k });
-  const clumps = [grass(0, .06, 1), grass(2, -.005, 1, .8), ...(hash(c + 42) > .25 ? [grass(1, -.055, 0)] : [])];
-  for (const [k, q] of clumps.entries()) {                                // a soft shadow under each clump
-    const g = el.appendChild(document.createElement('i')); g.className = 'gshade';
-    for (const [n, v] of Object.entries({ ox: q.x, gw: (q.h*PIECES[q.p][1]*.85).toFixed(3), gr: `${(20*hash(c*11 + k) - 10).toFixed(1)}deg` })) g.style.setProperty('--' + n, v);
-  }
-  el.append(img(clumps[0], ' grass'), img(clumps[1], ' grass'));
-  qs.forEach((q, j) => {
-    if (q.through !== undefined) return;                                   // placed with its leaf
-    const fl = qs.find(f => f.through === j);
-    if (!fl) return el.appendChild(img(q));
-    const cut = { cut: `${HEAD[fl.p]*100}%` };
-    el.append(img(fl, ' tail', cut), img(q, ' cut', { m: vCut(fl, q) }), img(fl, ' head', cut));
-  });
-  if (clumps[2]) el.appendChild(img(clumps[2], ' grass'));
-  for (const at of ats) for (const q of [...qs, ...clumps]) at.appendChild(img(q, clumps.includes(q) ? ' sub grass' : ' sub'));   // and each of them again, under the water
-  return el;
-});
+const mids = Array.from({ length: stops.length + 1 }, (_, c) => {
+  const fy = hash(c + 9) > .5 ? -1 : 1, lilies = [1, 2, 3, 4, 5, 6].sort((a, b) => hash(c*13 + a) - hash(c*13 + b));
+  return MID[c % MID.length].map(([ox, oy, r], k) => ({ el: flat('m' + c, 0, 140 + c*5 + k, k ? `lily-${lilies[k]}` : LEAD[c % LEAD.length]),
+    c, p: [ox, fy*oy, k ? r : r*(.94 + .12*hash(c + 50))] }));   // the lead a little larger or smaller, cluster to cluster
+}).flat();
 
 // ---------- flat pads keeping the stops company: a few round each project pad on its far side from the stream (most tucked under
 // it, some lying over its rim), and between two stops a little group, on alternating sides. No two groups alike: each has its own
@@ -327,23 +229,34 @@ const FILL = [   // per group: [x (toward the screen's edge), y, radius]
   [[0, -.1, .52], [.2, .62, .42]],                                        // a pair
   [[-.45, -.4, .36], [.2, -.62, .32], [.55, .05, .38]],                   // a crescent round open water
 ];
-function flat(g, over, seed, lily) {
+function flat(g, over, seed, pad) {
   const el = document.createElement('div');
   over ? world.appendChild(el) : world.insertBefore(el, world.firstChild);
   el.className = over ? 'leaf over' : 'leaf'; el.dataset.g = g;
   padLook(el, seed);
-  el.innerHTML = `<div class="float"><div class="pad"><img class="lily" alt="" src="/pond/lily-${lily}.webp"></div></div>`;
+  el.innerHTML = `<div class="float"><div class="pad" style="--src: url(/pond/${pad}.webp)"><img class="lily" alt="" src="/pond/${pad}.webp"><i class="sheen"></i></div></div>`;
   tone(el.querySelector('.lily'), seed);
   return el;
 }
 const sats = stops.flatMap((_, i) => NEAR[i % NEAR.length].map(([ox, oy, r, over], k) =>
-  ({ el: flat('s' + i, over, 20 + i*7 + k, (i + k + 1) % 3 + 1), i, p: [ox, oy, r] })));
-// one group per gap (gap g: between stops g and g + 1, g = -1 by the heading), and one in the corner across from the heading's plant
+  ({ el: flat('s' + i, over, 20 + i*7 + k, `lily-${(i + k + 1) % 3 + 1}`), i, p: [ox, oy, r] })));
+// one group per gap (gap g: between stops g and g + 1, g = -1 by the heading), and one in the corner across from the heading's cluster
 const fills = [...stops.map((_, j) => [j - 1, j]), [stops.length - 1, stops.length], [null, stops.length + 1]].flatMap(([g, v]) => {
   const fy = hash(v + 31) > .5 ? -1 : 1;                                    // some groups upside down
   return FILL[v % FILL.length].map(([ox, oy, r], k) =>
-    ({ el: flat(g === null ? 'f-top' : 'f' + g, 0, (g === null ? 80 : 95 + g*5) + k, (v + k) % 3 + 1), g, p: [ox, fy*oy, r] }));
+    ({ el: flat(g === null ? 'f-top' : 'f' + g, 0, (g === null ? 80 : 95 + g*5) + k, `lily-${(v + k) % 3 + 1}`), g, p: [ox, fy*oy, r] }));
 });
+
+// ---------- stones and moss on the pond floor, in small groups as in design-ref/pond-floor.jpg: by the page's edges and round some of
+// the pad clusters (half under their pads), never in the koi's stream. Each group: a soft bed of sand and silt, then two to four
+// stones of different sizes resting against each other, moss growing round their feet and tucked into the gaps between them.
+// Placed here, drawn with the water (bed, below). ----------
+const BED = [   // a group, in drawing order: [stone or moss, x (toward the screen's edge), y, size (pad radii, its longest side)]
+  [['moss-2', -.15, .35, 1.35], ['moss-1', .75, -.3, .9], ['rock-1', 0, 0, 1.25], ['rock-4', .85, .42, .74], ['rock-2', .12, -.78, .46], ['moss-3', .58, -.3, .55]],
+  [['moss-1', .1, .2, 1.4], ['rock-3', -.35, 0, 1.12], ['rock-5', .55, .3, .8], ['rock-4', .12, -.56, .42], ['rock-2', .98, -.18, .34], ['moss-2', .14, .46, .6]],
+  [['moss-3', 0, .3, 1.2], ['rock-5', -.2, -.05, .96], ['rock-1', .5, .4, .56], ['moss-1', .42, -.22, .5]],
+  [['moss-2', .3, .12, 1.3], ['rock-2', 0, 0, .76], ['rock-3', .74, -.3, 1.02], ['rock-4', .46, .5, .5], ['moss-3', -.14, .52, .56]],
+];
 
 // ---------- layout: the stream is x(y) = cx + A·cos(π (y − y0) / D), one bend per stop; pads sit in the hollow of each bend ----------
 const G = {};
@@ -351,7 +264,7 @@ const pathX = y => G.cx + G.A*Math.cos(Math.PI*(y - G.Y0)/G.D);
 const pathDX = y => -G.A*Math.PI/G.D*Math.sin(Math.PI*(y - G.Y0)/G.D);
 function layout() {
   const vw = innerWidth, vh = innerHeight, phone = vw < 700;
-  // on big screens all of it grows with the width: pads, plants, the koi, the stream and the stops' spacing together, so it keeps
+  // on big screens all of it grows with the width: pads, stones, the koi, the stream and the stops' spacing together, so it keeps
   // its proportions: as it is up to 1480px wide, 1.3× at 1920px, at most 1.6× on very wide screens. Phones keep their sizes.
   const z = phone ? 1 : clamp(vw/1480, 1, 1.6);
   const D = Math.round(clamp(vh*.8, 500, 760)*z);                            // stop to stop
@@ -364,30 +277,55 @@ function layout() {
   stops.forEach((s, i) => {
     const side = i % 2 ? -1 : 1;                                           // which way the stream bulges at this stop
     s.x = cx + side*(A - halfW + R*.12 - R - (phone ? 22 : 28*z)); s.y = Y0 + i*D;   // the pad sits just off the stream's inner bank, its pill clear of the koi
-    Object.assign(s.el.style, { left: s.x + 'px', top: s.y + 'px' }); s.el.style.setProperty('--r', R + 'px');
+    Object.assign(s.el.style, { left: s.x + 'px', top: s.y + 'px' }); s.el.style.setProperty('--r', R*s.k + 'px');   // (k: its pad's size)
     s.el.style.setProperty('--tagw', Math.min(270, 2*(Math.min(s.x, vw - s.x) - 10)) + 'px');   // the short line stays on screen
   });
-  const hc = phone ? 165 : clamp(vh*.32, 220, 300)*z;
-  // the rhythm, per side of the stream: a stop's pads, then a group of small pads, then a tall plant, then the next stop's pads.
-  // Each gap between two stops holds one tall plant and one group of small pads, across the stream from each other and swapping
-  // sides from gap to gap, so every screen-height of the page carries about the same amount of plants.
-  clusters.forEach((el, c) => {
-    const g = c === stops.length ? -1 : c, left = (g % 2 + 2) % 2 === 1;   // gap g: between stops g and g + 1 (g = -1: by the heading)
-    const y = Y0 + g*D + D*(phone ? .5 : .45);                             // its base; it rises hc above
-    const x = phone ? (left ? 18 : vw - 18) : left ? .4*(cx - halfW) : vw - .4*(cx - halfW);
-    Object.assign(el.style, { left: x + 'px', top: y + 'px' }); el.style.setProperty('--hc', hc + 'px');
-  });
   const place = (el, x, y, r) => { Object.assign(el.style, { left: x + 'px', top: y + 'px' }); el.style.setProperty('--r', r + 'px'); };
+  // the rhythm, per side of the stream: a stop's pads, then a group of small pads, then a mid-sized cluster, then the next stop's pads.
+  // Each gap between two stops holds one cluster and one group of small pads, across the stream from each other and swapping sides
+  // from gap to gap, so every screen-height of the page carries about the same amount of leaf. (Phones: a little smaller, by the edge.)
+  const mc = c => { const g = c === stops.length ? -1 : c, left = (g % 2 + 2) % 2 === 1;   // gap g: between stops g and g + 1 (g = -1: by the heading)
+    return [phone ? (left ? .45*R : vw - .45*R) : left ? .4*(cx - halfW) : vw - .4*(cx - halfW), Y0 + g*D + D*(phone ? .45 : .42), left ? -1 : 1]; };
+  const mk = phone ? .85 : 1;
+  mids.forEach(({ el, c, p: [ox, oy, r] }) => { const [x0, y0, e] = mc(c); place(el, x0 + e*ox*R*mk, y0 + oy*R*mk, r*R*mk); });
   sats.forEach(({ el, i, p: [ox, oy, r] }) => { const s = stops[i], side = i % 2 ? -1 : 1; place(el, s.x + side*ox*R, s.y + oy*R, r*R); });
   fills.forEach(({ el, g, p: [ox, oy, r] }) => {
     // gap g lies between stops g and g + 1; its group sits on the side of stop g's pad, so the sides alternate (the first, g = -1,
     // on the right). Desktop: out in the open water between the stream and the edge; phones: by the edge, across from that gap's
-    // tall plants
+    // cluster
     const left = g !== null && (g % 2 + 2) % 2 === 0, e = left ? -1 : 1;
     if (g === null) return place(el, (phone ? vw - .5*R : vw - .3*(cx - halfW)) + e*ox*R*.8, vh*(phone ? .3 : .2) + oy*R*.8, r*R*.8);
     const x0 = phone ? (left ? .6*R : vw - .6*R) : left ? .45*(cx - halfW) : vw - .45*(cx - halfW), y0 = Y0 + g*D + D*(phone ? .6 : .5);
     place(el, x0 + e*ox*R, y0 + oy*R, r*R);
   });
+  // the floor: a group by each stop, at the far edge beyond the stream's swing (the stop's own small pads are on its other side), and
+  // one round every other cluster, toward the edge and half under its pads. A group that would reach into the stream is moved out
+  // toward the edge (a little off the screen if need be), whole, rather than broken up; its bed spreads a little beyond it.
+  G.bed = [];
+  const fk = phone ? .8 : 1;
+  const group = (x0, y0, e, n) => {
+    const fy = hash(n + 410) > .5 ? -1 : 1;
+    for (let t = 0; t < 8; t++, x0 += e*.25*R) {
+      const items = BED[n % BED.length].map(([src, ox, oy, size], k) => ({ src: `/pond/${src}.webp`, moss: src.startsWith('moss'),
+        x: x0 + e*ox*R*fk, y: y0 + fy*oy*R*fk, w: size*R*fk, rot: hash(n*9 + k + 400)*2*Math.PI, flip: hash(n*9 + k + 401) > .5 ? -1 : 1 }));
+      if (items.some(q => Math.abs(q.x - pathX(q.y)) < halfW*1.25 + q.w*.45)) continue;
+      const gx = items.reduce((a, q) => a + q.x, 0)/items.length, gy = items.reduce((a, q) => a + q.y, 0)/items.length;
+      const rad = 1.85*Math.max(...items.map(q => Math.hypot(q.x - gx, q.y - gy) + q.w*.45));
+      return G.bed.push({ x: gx, y: gy, rad, rot: hash(n + 420)*Math.PI, seed: 40*hash(n + 430), items });
+    }
+  };
+  stops.forEach((s, i) => { const e = i % 2 ? -1 : 1; group(e > 0 ? vw - .8*R : .8*R, s.y + .18*D, e, i); });
+  mids.forEach(({ c }, j) => { if (c % 2 && mids[j - 1]?.c !== c) { const [x0, y0, e] = mc(c); group(x0 + e*.7*R, y0 + R*.95, e, c + 2); } });
+  // and faint sand here and there over the rest of the floor: two patches in each gap between stops (and by the heading), anywhere
+  G.sand = [];
+  for (let g = -1; g < stops.length; g++) for (let k = 0; k < 2; k++) {
+    const h0 = 500 + g*7 + k*3;
+    G.sand.push({ x: vw*(.08 + .84*hash(h0)), y: Y0 + (g + .15 + .7*hash(h0 + 1))*D, rad: R*(phone ? 1.5 : 1.9)*(.8 + .5*hash(h0 + 2)),
+                  rot: hash(h0 + 3)*Math.PI, seed: 40*hash(h0 + 4) });
+  }
+  // every pad, where it floats (page px), for the waves and the koi to rock (pond.bob, below)
+  G.pads = [...world.querySelectorAll('.stop, .leaf')].map(el => ({ el, x: parseFloat(el.style.left), y: parseFloat(el.style.top),
+    r: parseFloat(el.style.getPropertyValue('--r')), calm: 0 }));
   if (pond) { pond.view.path = [cx, A, D, Y0]; pond.view.halfW = halfW; }
 }
 
@@ -429,63 +367,196 @@ if (pond) {
     if (e.pointerType !== 'touch') cursor = { x: e.clientX, y: e.clientY, t: T };
     if (prev && e.timeStamp - prev.t < 200) {
       const d = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
-      if (d >= 2) addLine(prev.x, prev.y, e.clientX, e.clientY, 4.5, -2.2 * clamp(.35*d, 4, 16) * TS);
+      if (d >= 2) { addLine(prev.x, prev.y, e.clientX, e.clientY, 4.5, -2.2 * clamp(.35*d, 4, 16) * TS); wave(e.clientX, e.clientY, 40, .55); }
     }
     prev = { x: e.clientX, y: e.clientY, t: e.timeStamp };
   });
   document.documentElement.addEventListener('pointerleave', () => cursor = prev = null);
   addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') cursor = prev = null; });
   // the second secret: a tap on any lotus turns the pond rose quartz (the pink of playwithvivian.com); another turns it back
-  const onLotus = (x, y) => [...document.querySelectorAll('.bloom, .stem[src$="lotus-stem.webp"]:not(.sub)')].some(el => {
-    const r = el.getBoundingClientRect(), head = el.classList.contains('bloom') ? 1 : HEAD['lotus-stem'];   // a tall lotus: its head only
-    return x > r.left + r.width*.12 && x < r.right - r.width*.12 && y > r.top && y < r.top + r.height*head*.95;
+  const onLotus = (x, y) => [...document.querySelectorAll('.bloom, .lily[src*="lotus-pad"]')].some(el => {
+    const r = el.getBoundingClientRect();
+    if (el.classList.contains('bloom')) return x > r.left + r.width*.12 && x < r.right - r.width*.12 && y > r.top && y < r.top + r.height*.95;
+    return Math.hypot(x - (r.left + r.right)/2, y - (r.top + r.bottom)/2) < .26*el.offsetWidth;   // a lotus pad: the flower in its middle
   });
   addEventListener('pointerdown', e => {
     if (e.target.closest('a')) return;
     addDrop(e.clientX, e.clientY, 13.5, 240);
+    wave(e.clientX, e.clientY, 420, 1);
     if (onLotus(e.clientX, e.clientY)) pond.toggleRose();
   });
 
-  // a ring of ripple spreading from under a pad's rim
-  function ring(x, y, r) {
-    for (let j = 0; j < 16; j++) {
-      const a0 = j/16*Math.PI*2, a1 = (j + 1)/16*Math.PI*2;
-      addLine(x + r*Math.cos(a0), y + r*Math.sin(a0), x + r*Math.cos(a1), y + r*Math.sin(a1), 4, 30);
+  // a ring of ripple spreading from under a pad's rim (s: how strong, n: in how many pieces)
+  function ring(x, y, r, s = 30, n = 16) {
+    for (let j = 0; j < n; j++) {
+      const a0 = j/n*Math.PI*2, a1 = (j + 1)/n*Math.PI*2;
+      addLine(x + r*Math.cos(a0), y + r*Math.sin(a0), x + r*Math.cos(a1), y + r*Math.sin(a1), 4, s);
     }
   }
+  // ---------- the pads ride the water: when a wave reaches one (a tap's splash, the pointer stirring the water by it, a falling drop)
+  // or the koi swims by it, it bobs gently (dips a little into the water, then rises) and a small ripple ring spreads from under its
+  // rim. Waves run at about 125 px a second (pond.js), so a far pad answers a splash a moment later, and less. ----------
+  function bob(p, amp, delay = 0) {
+    const now = performance.now()/1000;
+    if (reduce.matches || amp < .08 || now < p.calm) return;
+    p.calm = now + delay + 1.8;
+    setTimeout(() => {
+      p.el.querySelector('.pad').animate({ scale: [1, 1 - .035*amp, 1 + .012*amp, 1] }, { duration: 1800, easing: 'ease-in-out' });
+      ring(p.x, p.y - scrollY, p.r*.97, 14*amp, 10);
+    }, delay*1000);
+  }
+  // a wave from (x, y) on screen reaching every pad whose rim is within reach (px)
+  const wave = (x, y, reach, amp) => {
+    for (const p of G.pads) { const d = Math.max(0, Math.hypot(p.x - x, p.y - scrollY - y) - p.r); if (d < reach) bob(p, amp*(1 - d/reach), d/125); }
+  };
+
+  const gl = pond.gl;
+  const compile = (vs, fs) => {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(p, sh);
+    }
+    gl.linkProgram(p);
+    const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); }
+    return { p, u };
+  };
+
+  // ---------- the stones and moss (G.bed), drawn into the floor before any shadow, so the koi's and the leaves' fall on them: a little
+  // softened, and seen through the water, toward its blue and lower in contrast. The water then bends them with its ripples, plays
+  // its net of light over them and carries them into night and rose quartz with the rest of the floor; the koi and the pads pass
+  // over them. ----------
+  const bed = (() => {
+    const VS = `#version 300 es
+uniform vec2 uRes, uC[4]; uniform float uScroll; out vec2 vUv, vW;
+void main(){ vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 c = uC[gl_VertexID], q = c / uRes * 2. - 1.; gl_Position = vec4(q.x, -q.y, 0, 1);
+  vW = vec2(c.x, uRes.y - c.y - uScroll); }`;   // (vW: where it lies in the water's net of light, pond.js)
+    // a stone or a clump of moss (premultiplied), from a small disc of samples (uPx: how soft); seen through the water: uMix of the
+    // floor's own blue (pond.js), uSat of its colour kept. Or (uShadow) a stone's soft contact shadow on the bed: its shape, very
+    // blurred (uBias), in the leaves' shadow colour. uK: the picture fills the middle 1/uK of the quad (room for that blur).
+    // uLight: how strongly the water's net of light plays over it (the same threads as on the floor, so the water bends both alike)
+    const item = compile(VS, `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uPx; uniform float uMix, uSat, uShadow, uBias, uK, uNight, uLight, uT; in vec2 vUv, vW; out vec4 o;
+${NOISE}${CAUSTICS}
+void main(){
+  vec2 uv = (vUv - .5)*uK + .5;
+  vec4 c = vec4(0);
+  for (int i = 0; i < 8; i++) { float f = (float(i) + .5)/8., a = float(i)*2.39996; c += texture(uTex, uv + sqrt(f)*vec2(cos(a), sin(a))*uPx, uBias); }
+  c /= 8.;
+  if (uShadow > 0.) {                                       // (faded out before the quad's edge, where the blur would be cut off)
+    vec2 e = min(vUv, 1. - vUv);
+    o = vec4(.16, .24, .36, 1.) * c.a * uShadow * smoothstep(0., .14, min(e.x, e.y)); return;
+  }
+  float l = dot(c.rgb, vec3(.3, .59, .11));
+  c.rgb = mix(mix(vec3(l), c.rgb, uSat) * vec3(.97, .99, 1.01), vec3(.775, .848, .915) * c.a, uMix + (1. - uMix)*.3*uNight);
+  if (uLight > 0.) c.rgb += vec3(.9, .95, 1.) * uLight * (1. - .7*uNight) * threads(vW/170., uT*.5) * c.a;
+  o = c;
+}`);
+    // a patch of the pond bed: muted sandy grey-beige with grey-green silt, fine sand (grain, a mottle of silt, tiny specks of dark and
+    // pale grit), patchy, its outline ragged and fading softly into the water. Under each group (uAmt ~1), and faint elsewhere on the
+    // floor (uAmt low), so the groups' beds aren't lone stains. uSize: the quad in px, so the grain is the same size everywhere and stays put
+    const patch = compile(VS, `#version 300 es
+precision highp float;
+uniform float uSeed, uNight, uRose, uAmt; uniform vec2 uSize; in vec2 vUv; out vec4 o;
+${NOISE}
+void main(){
+  vec2 p = vUv*2. - 1., q = vUv*uSize;
+  float r = length(p) + .5*(fbm(p*1.5 + uSeed, 4) - .45) + .16*(fbm(p*5. + uSeed*2.3, 3) - .5);
+  float a = smoothstep(.95, .1, r) * smoothstep(1., .75, length(p));                         // (never reaching the quad's edge)
+  float g = fbm(p*2.3 + uSeed*1.3 + 5.2, 4), b = fbm(p*3.4 - uSeed + 9.7, 3);
+  vec3 col = mix(vec3(.86, .81, .7), vec3(.64, .64, .53), smoothstep(.42, .68, g));          // sandy grey-beige, and grey-green silt
+  col = mix(col, vec3(.73, .67, .57), smoothstep(.5, .74, b)*.5);                            // a browner tinge here and there
+  col *= 1. + .14*(h(floor(q/1.2) + uSeed) - .5) + .12*(fbm(q/6. + uSeed, 3) - .5);           // grain, and a mottle of silt
+  vec2 cq = floor(q/4.), fq = fract(q/4.) - .5 - (vec2(h(cq + 1.7), h(cq + 5.3)) - .5)*.5;
+  float sk = h(cq + uSeed), dt = smoothstep(.3, .1, length(fq));                            // a speck in some 4 px cells
+  col = mix(col, col*.6, dt*step(.88, sk));
+  col = mix(col, vec3(.9, .89, .85), dt*step(.96, sk)*.8);
+  a *= .6 + .4*smoothstep(.28, .62, b);                                                     // patchy, never quite solid
+  // (night and rose deepen whatever differs from the day water: there it is drawn toward the water's own colour, so it stays a soft
+  // patch and doesn't turn to rust)
+  col = mix(col, vec3(.775, .848, .915), .6*uNight + .55*uRose*(1. - uNight));
+  o = vec4(col, 1.) * a * uAmt;
+}`);
+    const tex = {};
+    const texOf = src => tex[src] ??= (() => {
+      const t = {}, img = new Image();
+      img.onload = () => {
+        t.tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.tx); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
+        t.ar = img.naturalHeight/img.naturalWidth;
+      };
+      img.src = src; return t;
+    })();
+    const vao = gl.createVertexArray(), C = new Float32Array(8), DIR = [.507, .862];   // (the light: shadows fall down and right)
+    // night and rose, faded in over 2 s as the water does (pond.js; at once with reduced motion)
+    const root = document.documentElement, ease = x => x*x*(3 - 2*x);
+    const fade = { n: +(root.dataset.mode === 'night'), r: +root.hasAttribute('data-rose'), t: performance.now() };
+    const quad = (p, x, y, w, h, rot, flip = 1) => {                       // a w × h quad centred on (x, y), turned
+      const c = Math.cos(rot), n = Math.sin(rot);
+      for (let i = 0; i < 4; i++) { const u = ((i & 1) - .5)*w*flip, v = ((i >> 1) - .5)*h; C[i*2] = x + u*c - v*n; C[i*2 + 1] = y + u*n + v*c; }
+      gl.uniform2fv(p.u.uC, C); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+    return () => {
+      const vw = innerWidth, vh = innerHeight, wr = world.getBoundingClientRect(), now = performance.now(), dt = Math.min(.1, (now - fade.t)/1000);
+      fade.t = now;
+      for (const [k, on] of [['n', root.dataset.mode === 'night'], ['r', root.hasAttribute('data-rose')]])
+        fade[k] = reduce.matches ? +on : clamp(fade[k] + (on ? dt : -dt)/2, 0, 1);
+      gl.bindVertexArray(vao);
+      const bedAt = (g, amt) => {                                          // a patch of the bed, if it's on screen
+        const gx = wr.left + g.x, gy = wr.top + g.y;
+        if (gy < -g.rad || gy > vh + g.rad) return false;
+        gl.useProgram(patch.p); gl.uniform2f(patch.u.uRes, vw, vh); gl.uniform1f(patch.u.uSeed, g.seed); gl.uniform1f(patch.u.uAmt, amt);
+        gl.uniform1f(patch.u.uNight, ease(fade.n)); gl.uniform1f(patch.u.uRose, ease(fade.r)); gl.uniform2f(patch.u.uSize, g.rad*2, g.rad*1.7);
+        quad(patch, gx, gy, g.rad*2, g.rad*1.7, g.rot);
+        return true;
+      };
+      for (const g of G.sand) bedAt(g, .42);
+      for (const g of G.bed) {
+        if (!bedAt(g, 1)) continue;
+        gl.useProgram(item.p); gl.uniform2f(item.u.uRes, vw, vh); gl.uniform1f(item.u.uNight, ease(fade.n));
+        gl.uniform1f(item.u.uScroll, pond.view.scroll); gl.uniform1f(item.u.uT, T);
+        for (const s of g.items) {
+          const t = texOf(s.src); if (!t.tx) continue;
+          const x = wr.left + s.x, y = wr.top + s.y, w = t.ar > 1 ? s.w/t.ar : s.w, h = w*t.ar;   // s.w: its longest side
+          gl.bindTexture(gl.TEXTURE_2D, t.tx);
+          if (!s.moss) {                                                    // a stone rests on the bed: its contact shadow first
+            gl.uniform1f(item.u.uShadow, .5); gl.uniform1f(item.u.uBias, 3.2); gl.uniform1f(item.u.uK, 1.3); gl.uniform2f(item.u.uPx, 0, 0); gl.uniform1f(item.u.uLight, 0);
+            quad(item, x + DIR[0]*.05*s.w, y + DIR[1]*.05*s.w, w*1.3, h*1.3, s.rot, s.flip);
+          }
+          // the moss nearly as it is, only just under the water; the stones a little deeper: softer, more of the water's blue, and
+          // catching the net of light, so they lie clearly below the pads
+          gl.uniform1f(item.u.uShadow, 0); gl.uniform1f(item.u.uBias, 0); gl.uniform1f(item.u.uK, 1);
+          gl.uniform1f(item.u.uMix, s.moss ? .17 : .36); gl.uniform1f(item.u.uSat, s.moss ? 1 : .88); gl.uniform1f(item.u.uLight, s.moss ? 0 : .15);
+          gl.uniform2f(item.u.uPx, (s.moss ? .35 : 1.25)/w, (s.moss ? .35 : 1.25)/h);
+          quad(item, x, y, w, h, s.rot, s.flip);
+        }
+      }
+    };
+  })();
 
   // ---------- every leaf's shadow on the pond floor, as at playwithvivian.com: soft and darker, falling the way the koi's does (down
   // and to the right). They are drawn into the floor before the water goes over it, so the ripples bend them as they bend the
-  // koi's. The pads float on the surface; a tall plant's shadow reaches further, and grows softer, the higher a part of it stands
-  // above the water. Each shadow follows its leaf's drift, turn and sway as the browser has them this frame. ----------
+  // koi's. Each shadow follows its leaf's drift and turn as the browser has them this frame. ----------
   const shade = (() => {
-    const gl = pond.gl, DIR = [.507, .862];                                   // the koi's light: its shadow lies (.05, .085) × its length off
-    const WL = parseFloat(getComputedStyle(clusters[0]).getPropertyValue('--wl'));
-    const compile = (vs, fs) => {
-      const p = gl.createProgram();
-      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-        const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-        gl.attachShader(p, sh);
-      }
-      gl.linkProgram(p);
-      const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); }
-      return { p, u };
-    };
-    // one leaf's shadow: its picture's alpha, blurred over a disc that widens with height (uB: blur px, strength, per corner), into a
-    // buffer that keeps the darkest at each point (leaves overlapping cast one shadow, not a darker one); nothing below the waterline
+    const DIR = [.507, .862];                                               // the koi's light: its shadow lies (.05, .085) × its length off
+    // one leaf's shadow: its picture's alpha, blurred over a disc (uB: blur px, strength, per corner), into a buffer that keeps the
+    // darkest at each point (leaves overlapping cast one shadow, not a darker one)
     const cast = compile(`#version 300 es
 uniform vec2 uRes, uC[4], uB[4]; out vec2 vUv, vB;
 void main(){ vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1); vB = uB[gl_VertexID];
   vec2 p = uC[gl_VertexID] / uRes * 2. - 1.; gl_Position = vec4(p.x, -p.y, 0, 1); }`, `#version 300 es
 precision mediump float;
-uniform sampler2D uTex; uniform vec2 uPx, uSize; uniform float uCut; in vec2 vUv, vB; out vec4 o;
+uniform sampler2D uTex; uniform vec2 uPx, uSize; in vec2 vUv, vB; out vec4 o;
 void main(){
   float b = max(vB.x, 1.), lod = max(0., log2(b * uPx.x * uSize.x / 3.)), s = 0., ws = 0.;
   for (int i = 0; i < 16; i++) {
     float f = (float(i) + .5) / 16., a = float(i) * 2.39996, w = exp(-2.5*f);
     vec2 uv = vUv + sqrt(f) * vec2(cos(a), sin(a)) * b * uPx;
-    s += w * textureLod(uTex, uv, lod).a * step(uv.y, uCut); ws += w;
+    s += w * textureLod(uTex, uv, lod).a; ws += w;
   }
   o = vec4(s / ws * vB.y);
 }`);
@@ -510,9 +581,8 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
       };
       img.src = src; return t;
     })();
-    // the casters: every pad and the flower on it, and every piece of a tall plant above the water (a lotus split round a leaf once)
-    const casters = [...world.children].flatMap(root =>
-      [...root.querySelectorAll(root.matches('.cluster') ? ':scope > img.stem:not(.head)' : 'img')].map(img => ({ root, img, tall: root.matches('.cluster'), t: texFor(img.src) })));
+    // the casters: every pad and the flower on it
+    const casters = [...world.children].flatMap(root => [...root.querySelectorAll('img')].map(img => ({ root, img, t: texFor(img.src) })));
     // an element's box → #world's, through every transform it and its parents have now
     const len = (v, size) => v.endsWith('%') ? parseFloat(v)*size/100 : parseFloat(v);
     function toWorld(el) {
@@ -549,16 +619,12 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
         if (!k.t.tx || ry < -400 || ry > vh + 400) continue;
         const img = k.img, m = toWorld(img), W = img.offsetWidth, H = img.offsetHeight;
         const f = Math.min(W/img.naturalWidth, H/img.naturalHeight), iw = img.naturalWidth*f, ih = img.naturalHeight*f, ix = (W - iw)/2, iy = (H - ih)/2;  // object-fit: contain
-        let cut = 2, wy = 0;                                                    // tall: the waterline, in the shadow image and on screen
-        if (k.tall) { const hc = parseFloat(k.root.style.getPropertyValue('--hc')); cut = .25 + .5*(1 - hc*(WL - +img.style.getPropertyValue('--oy'))/H); wy = ry - WL*hc; }
         for (let i = 0; i < 4; i++) {                                          // the corners of its shadow image: the leaf ± half its size
           const p = m.transformPoint(new DOMPoint(ix + ((i & 1)*2 - .5)*iw, iy + ((i >> 1)*2 - .5)*ih));
-          const x = wr.left + p.x, y = wr.top + p.y, h = k.tall ? wy - y : 0;    // h: how high above the water
-          const off = o0 + .22*h;
-          C[i*2] = x + DIR[0]*off; C[i*2 + 1] = y + DIR[1]*off; B[i*2] = b0 + .05*h; B[i*2 + 1] = k.tall ? .55 : .58;
+          C[i*2] = wr.left + p.x + DIR[0]*o0; C[i*2 + 1] = wr.top + p.y + DIR[1]*o0; B[i*2] = b0; B[i*2 + 1] = .58;
         }
         gl.bindTexture(gl.TEXTURE_2D, k.t.tx);
-        gl.uniform2fv(cast.u.uC, C); gl.uniform2fv(cast.u.uB, B); gl.uniform1f(cast.u.uCut, cut);
+        gl.uniform2fv(cast.u.uC, C); gl.uniform2fv(cast.u.uB, B);
         gl.uniform2f(cast.u.uPx, 1/(2*iw*Math.hypot(m.a, m.b)), 1/(2*ih*Math.hypot(m.c, m.d))); gl.uniform2f(cast.u.uSize, ...k.t.size);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
@@ -573,7 +639,7 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
     const dt = Math.min(.05, (now - last) / 1000) * TS; last = now; T += dt;
     const sc = scrollY, { vh, D, Y0, lastY, halfW } = G;
     pond.view.scroll = sc;
-    if ((rainIn -= dt) <= 0) { addDrop(rnd(0, G.vw), rnd(0, vh), 4.5, 70); rainIn = rnd(.9, 2.4); }   // the odd drop falls on its own
+    if ((rainIn -= dt) <= 0) { const x = rnd(0, G.vw), y = rnd(0, vh); addDrop(x, y, 4.5, 70); wave(x, y, 70, .45); rainIn = rnd(.9, 2.4); }   // the odd drop falls on its own
 
     // where the koi should be: level with the middle of the screen, but lingering near each stop (the sine eases it in and out)
     const u = sc + vh*.5, start = vh*.44;
@@ -636,6 +702,13 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
       koi.a += wrap(aim + look - koi.a) * Math.min(1, dt*(20 + koi.v/25));
     }
     koi.ky = ky = koi.hy - back(koi.hy, koi.dir);
+    // a pad the koi swims close by bobs in its wake, once as it passes
+    if (koi.ready) for (const p of G.pads) {
+      const near = koi.v > 12 && Math.min(Math.hypot(p.x - koi.hx, p.y - koi.hy),
+        Math.hypot(p.x - koi.hx + .38*L*Math.cos(koi.a), p.y - koi.hy + .38*L*Math.sin(koi.a))) - p.r < .6*Hh + .35*G.R;
+      if (near && !p.koi) bob(p, .7);
+      p.koi = near;
+    }
     koi.x = koi.hx - .38*L*Math.cos(koi.a); koi.y = koi.hy - sc - .38*L*Math.sin(koi.a);   // (pond.js puts the head .38 L ahead of this)
     koi.av += ((dt ? (koi.a - a0)/dt : 0) - koi.av) * Math.min(1, dt*10);   // how fast it turns: it banks into turns
     koi.bank += (clamp(koi.av*.5, -.55, .55) - koi.bank) * Math.min(1, dt*2.5);
@@ -669,7 +742,7 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
     }
     koi.spine = u => { const f = u*M, j = Math.min(M - 1, Math.floor(f)); return angs[j] + (angs[j + 1] - angs[j])*(f - j) + glance*Math.max(0, 1 - u/.3); };
     if (koi.ready) pond.buildMesh(koi, L, Hh);
-    pond.drawWater(dt, T, koi.ready ? [koi] : [], shade);
+    pond.drawWater(dt, T, koi.ready ? [koi] : [], shade, bed);
     stepPetals(dt);
     pond.drawPetals(petals.filter(q => q.y > sc - 30 && q.y < sc + vh + 30), -sc);
     pond.drawTop(T);
