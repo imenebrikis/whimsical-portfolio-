@@ -28,7 +28,7 @@
   header h1 { padding-top: clamp(84px, 13vh, 130px); font-size: clamp(4rem, 11.5vw, 13.5rem); }
   .hint { margin: clamp(14px, 1.667vw, 27px) 0 0; text-wrap: balance; font: 400 clamp(15px, 1.25vw, 18px)/1.5 Geist, system-ui, sans-serif; letter-spacing: .06em; opacity: var(--soft); }
 
-  /* the page: as tall as the stream; pads are placed on it by the script (stones and moss lie on the floor, drawn with the water) */
+  /* the page: as tall as the stream; pads are placed on it by the script */
   #world { position: relative; overflow: hidden; pointer-events: none; min-height: 100vh; }
   .stop, .leaf { position: absolute; width: calc(var(--r) * 2); height: calc(var(--r) * 2); margin: calc(var(--r) * -1) 0 0 calc(var(--r) * -1); }
   /* layering: plain pads lie under the project pads, a few lie over their rim */
@@ -133,7 +133,7 @@
 </header>
 <main id="world" aria-label="projects"></main>
 <script type="module">
-import { createPond, NOISE, CAUSTICS, art, painted } from '/pond/pond.js';
+import { createPond, art, painted } from '/pond/pond.js';
 
 // Everything grows from projects.json: one pad per project, then a "more soon" pad; the stream and the page are as long as that.
 const projects = await fetch('/work/projects.json').then(r => r.json());
@@ -148,7 +148,7 @@ const hash = i => { const s = Math.sin(i*127.1 + 311.7) * 43758.5453; return s -
 
 // ---------- the stops: a pad per project, a pill on each. Every other stop has a lotus, on a notched pad (lily-2 / lily-3): it rests
 // on the pad's rim, about half on the leaf, up and away from the stream and the label, as the flowers sit on the pads at
-// playwithvivian.com; the pad is turned so its cut points elsewhere round the rim. The other stops have a pink-edged pad. ----------
+// playwithvivian.com; the pad is turned so its cut points elsewhere round the rim. The other stops have a whole pad (lily-1). ----------
 // a pad's drift, sway and look, from a seed (the same on every visit); rot: its turn in degrees, by default its own
 // each leaf's own shade, as her pads vary at playwithvivian.com, fixed per leaf (from its seed): deeper and darker, lighter and
 // fresher, a warmer olive or yellow-green, or older with its edges faintly yellowed; all within the page's muted greens
@@ -180,23 +180,24 @@ function sheenWhenIn(img) {
 }
 // measured from the images: the deepest point of each lily's cut and its mouth, in pad radii from the pad's centre (y down)
 const NOTCH = { 2: [[.276, .012], [.956, .048]], 3: [[.113, .125], [.423, .744]] };
+// a lotus resting on a notched pad's rim at phi (radians, round the rim on screen), the pad turned so its cut lies some 140° further
+// round; it lies in the pad (so it turns with it): its place in the pad's own frame, and turned back upright, give or take
+const BLOOM = () => `<img class="bloom" alt="" loading="lazy" decoding="async" src="${art('lotus')}">`;
+function rest(el, s, lily, flip, phi) {
+  const [[ax, ay], [mx, my]] = NOTCH[lily].map(([x, y]) => [x*flip, y]);         // the lily is mirrored inside its pad
+  const rot = phi + 2.4 - Math.atan2(my - ay, mx - ax);
+  padLook(el, s, rot*180/Math.PI, flip);
+  for (const [k, v] of Object.entries({ lx: `${((1 + .78*Math.cos(phi - rot))*50).toFixed(1)}%`, ly: `${((1 + .78*Math.sin(phi - rot))*50).toFixed(1)}%`,
+       lr: `${Math.round(-rot*180/Math.PI + 30*hash(s + 7) - 15)}deg` })) el.style.setProperty('--' + k, v);
+}
 const stops = [...projects, null].map((p, i) => {
   const el = document.createElement('section');
   el.className = 'stop'; el.dataset.g = 's' + i;
   const side = i % 2 ? -1 : 1, bloom = i % 2 === 0, lily = bloom ? (i % 4 ? 3 : 2) : 1, flip = hash(i + .5) > .5 ? -1 : 1;
-  // the other stops lie on a pink-edged pad, a little larger or smaller than R: the lotus pad, or a mottled one
-  const pad = bloom ? `lily-${lily}` : i % 4 === 1 ? 'lotus-pad-b' : 'pink-pad-2', k = bloom ? 1 : i % 4 === 1 ? 1.06 : .96;
-  if (bloom) {
-    const [[ax, ay], [mx, my]] = NOTCH[lily].map(([x, y]) => [x*flip, y]);       // the lily is mirrored inside its pad
-    const phi = (-90 - 30*side + 16*hash(i + 6) - 8)*Math.PI/180;                // where the flower lies, round the rim
-    const rot = phi + 2.4 - Math.atan2(my - ay, mx - ax);                         // the cut some 140° further round
-    padLook(el, i, rot*180/Math.PI, flip);
-    // it lies in the pad (so it turns with it): its place in the pad's own frame, and turned back upright, give or take
-    for (const [k, v] of Object.entries({ lx: `${((1 + .78*Math.cos(phi - rot))*50).toFixed(1)}%`, ly: `${((1 + .78*Math.sin(phi - rot))*50).toFixed(1)}%`,
-         lr: `${Math.round(-rot*180/Math.PI + 30*hash(i + 7) - 15)}deg` })) el.style.setProperty('--' + k, v);
-  } else padLook(el, i, hash(i)*360, flip);
-  el.innerHTML = `<div class="float"><div class="pad">${leaf(pad)}${
-    bloom ? `<img class="bloom" alt="" loading="lazy" decoding="async" src="${art('lotus')}">` : ''}</div><div class="tag"></div></div>`;
+  // the flower up and away from the stream and the label
+  if (bloom) rest(el, i, lily, flip, (-90 - 30*side + 16*hash(i + 6) - 8)*Math.PI/180);
+  else padLook(el, i, hash(i)*360, flip);
+  el.innerHTML = `<div class="float"><div class="pad">${leaf(`lily-${lily}`)}${bloom ? BLOOM() : ''}</div><div class="tag"></div></div>`;
   sheenWhenIn(el.querySelector('.lily'));
   tone(el.querySelector('.lily'), i*5 + 2);
   const tag = el.querySelector('.tag');
@@ -207,13 +208,19 @@ const stops = [...projects, null].map((p, i) => {
     tag.innerHTML = '<span class="pill soon">more soon</span><a class="pill back" href="/">back to the pond</a>';
   }
   world.appendChild(el);
-  return { el, k, x: 0, y: 0 };
+  return { el, x: 0, y: 0 };
 });
 
 // ---------- mid-sized pad clusters, where the tall plants stood: one between each two stops, swapping sides from gap to gap (across
 // the stream from that gap's group of small pads), and one by the heading. Two or three flat pads, bigger than the small ones and
-// smaller than a stop's, led by a pink-edged pad (the lotus pad most often), the others plain lilies, so the pink stays a minority ----------
-const LEAD = ['lotus-pad-b', 'pink-pad-1', 'lotus-pad-b', 'lotus-pad-a', 'lotus-pad-b', 'lotus-pad-b'];   // each cluster's, in turn
+// smaller than a stop's, led by a notched lily with a lotus resting on its rim, toward the stream and up (one cluster in six: a plain
+// lily), the others plain lilies. About one cluster in three or four, spread evenly down the page and never two side by side, is led
+// by a pink-edged pad instead, a different one each time: a lotus pad (its own flower in its middle) or a mottled one ----------
+const midSide = c => c === stops.length || c % 2 ? -1 : 1;   // which edge a cluster lies by (1: the right; the heading's: the left)
+// a cluster's place down the page (n; 0: the heading's) and which pink cluster it is (-1: none): the 2nd, 5th, 9th, 12th… (gaps of 3
+// and 4). They take the pink pads in turn, mirrored in turn (each picture both ways round on a long page)
+const PINKS = ['lotus-pad-b', 'pink-pad-1', 'lotus-pad-a', 'pink-pad-2'];
+const pinkOf = c => { const n = (c + 1) % (stops.length + 1), m = n % 7; return m === 1 || m === 4 ? 2*Math.floor(n/7) + (m === 4) : -1; };
 const MID = [   // per cluster: [x (toward the screen's edge), y, radius (pad radii)], the lead first (it lies over the others)
   [[0, 0, .8], [-.95, .62, .64], [.5, -1.08, .6]],
   [[0, 0, .84], [.86, .86, .66]],
@@ -223,8 +230,14 @@ const MID = [   // per cluster: [x (toward the screen's edge), y, radius (pad ra
 ];
 const mids = Array.from({ length: stops.length + 1 }, (_, c) => {
   const fy = hash(c + 9) > .5 ? -1 : 1, lilies = [1, 2, 3, 4, 5, 6].sort((a, b) => hash(c*13 + a) - hash(c*13 + b));
-  return MID[c % MID.length].map(([ox, oy, r], k) => ({ el: flat('m' + c, 0, 140 + c*5 + k, k ? `lily-${lilies[k]}` : LEAD[c % LEAD.length]),
-    c, p: [ox, fy*oy, k ? r : r*(.94 + .12*hash(c + 50))] }));   // the lead a little larger or smaller, cluster to cluster
+  const pk = pinkOf(c), pink = pk < 0 ? null : PINKS[pk % 4];
+  const lotus = !pink && c % 6 !== 1, lead = lotus ? 2 + c % 2 : lilies[0], others = lilies.filter(n => n !== lead);
+  const phi = lotus ? (-90 - 30*midSide(c) + 16*hash(c + 60) - 8)*Math.PI/180 : undefined;
+  return MID[c % MID.length].map(([ox, oy, r], k) => {
+    const el = flat('m' + c, 0, 140 + c*5 + k, k ? `lily-${others[k - 1]}` : pink || `lily-${lead}`, k ? undefined : phi);
+    if (!k && pink) el.style.setProperty('--flip', (pk + (pk >> 2)) % 2 ? -1 : 1);
+    return { el, c, p: [ox, fy*oy, k ? r : r*(.94 + .12*hash(c + 50))] };   // the lead a little larger or smaller, cluster to cluster
+  });
 }).flat();
 
 // ---------- flat pads keeping the stops company: a few round each project pad on its far side from the stream (most tucked under
@@ -246,12 +259,12 @@ const FILL = [   // per group: [x (toward the screen's edge), y, radius]
   [[0, -.1, .52], [.2, .62, .42]],                                        // a pair
   [[-.45, -.4, .36], [.2, -.62, .32], [.55, .05, .38]],                   // a crescent round open water
 ];
-function flat(g, over, seed, pad) {
+function flat(g, over, seed, pad, phi) {      // (phi: a lotus resting on its rim there, rest() above; pad then lily-2 or lily-3)
   const el = document.createElement('div');
   over ? world.appendChild(el) : world.insertBefore(el, world.firstChild);
   el.className = over ? 'leaf over' : 'leaf'; el.dataset.g = g;
-  padLook(el, seed);
-  el.innerHTML = `<div class="float"><div class="pad">${leaf(pad)}</div></div>`;
+  if (phi === undefined) padLook(el, seed); else rest(el, seed, +pad.slice(5), hash(seed + .5) > .5 ? -1 : 1, phi);
+  el.innerHTML = `<div class="float"><div class="pad">${leaf(pad)}${phi === undefined ? '' : BLOOM()}</div></div>`;
   sheenWhenIn(el.querySelector('.lily'));
   tone(el.querySelector('.lily'), seed);
   return el;
@@ -264,17 +277,6 @@ const fills = [...stops.map((_, j) => [j - 1, j]), [stops.length - 1, stops.leng
   return FILL[v % FILL.length].map(([ox, oy, r], k) =>
     ({ el: flat(g === null ? 'f-top' : 'f' + g, 0, (g === null ? 80 : 95 + g*5) + k, `lily-${(v + k) % 3 + 1}`), g, p: [ox, fy*oy, r] }));
 });
-
-// ---------- stones and moss on the pond floor, in small groups as in design-ref/pond-floor.jpg: by the page's edges and round some of
-// the pad clusters (half under their pads), never in the koi's stream. Each group: a soft bed of sand and silt, then two to four
-// stones of different sizes resting against each other, moss growing round their feet and tucked into the gaps between them.
-// Placed here, drawn with the water (bed, below). ----------
-const BED = [   // a group, in drawing order: [stone or moss, x (toward the screen's edge), y, size (pad radii, its longest side)]
-  [['moss-2', -.15, .35, 1.35], ['moss-1', .75, -.3, .9], ['rock-1', 0, 0, 1.25], ['rock-4', .85, .42, .74], ['rock-2', .12, -.78, .46], ['moss-3', .58, -.3, .55]],
-  [['moss-1', .1, .2, 1.4], ['rock-3', -.35, 0, 1.12], ['rock-5', .55, .3, .8], ['rock-4', .12, -.56, .42], ['rock-2', .98, -.18, .34], ['moss-2', .14, .46, .6]],
-  [['moss-3', 0, .3, 1.2], ['rock-5', -.2, -.05, .96], ['rock-1', .5, .4, .56], ['moss-1', .42, -.22, .5]],
-  [['moss-2', .3, .12, 1.3], ['rock-2', 0, 0, .76], ['rock-3', .74, -.3, 1.02], ['rock-4', .46, .5, .5], ['moss-3', -.14, .52, .56]],
-];
 
 // ---------- layout: the stream is x(y) = cx + A·cos(π (y − y0) / D), one bend per stop; pads sit in the hollow of each bend ----------
 const G = {};
@@ -297,14 +299,14 @@ function layout() {
   stops.forEach((s, i) => {
     const side = i % 2 ? -1 : 1;                                           // which way the stream bulges at this stop
     s.x = cx + side*(A - halfW + R*.12 - R - (phone ? 22 : 28*z)); s.y = Y0 + i*D;   // the pad sits just off the stream's inner bank, its pill clear of the koi
-    Object.assign(s.el.style, { left: s.x + 'px', top: s.y + 'px' }); s.el.style.setProperty('--r', R*s.k + 'px');   // (k: its pad's size)
+    Object.assign(s.el.style, { left: s.x + 'px', top: s.y + 'px' }); s.el.style.setProperty('--r', R + 'px');
     s.el.style.setProperty('--tagw', Math.min(270, 2*(Math.min(s.x, vw - s.x) - 10)) + 'px');   // the short line stays on screen
   });
   const place = (el, x, y, r) => { Object.assign(el.style, { left: x + 'px', top: y + 'px' }); el.style.setProperty('--r', r + 'px'); };
   // the rhythm, per side of the stream: a stop's pads, then a group of small pads, then a mid-sized cluster, then the next stop's pads.
   // Each gap between two stops holds one cluster and one group of small pads, across the stream from each other and swapping sides
   // from gap to gap, so every screen-height of the page carries about the same amount of leaf. (Phones: a little smaller, by the edge.)
-  const mc = c => { const g = c === stops.length ? -1 : c, left = (g % 2 + 2) % 2 === 1;   // gap g: between stops g and g + 1 (g = -1: by the heading)
+  const mc = c => { const g = c === stops.length ? -1 : c, left = midSide(c) < 0;   // gap g: between stops g and g + 1 (g = -1: by the heading)
     return [phone ? (left ? .45*R : vw - .45*R) : left ? .4*(cx - halfW) : vw - .4*(cx - halfW), Y0 + g*D + D*(phone ? .45 : .42), left ? -1 : 1]; };
   const mk = phone ? .85 : 1;
   mids.forEach(({ el, c, p: [ox, oy, r] }) => { const [x0, y0, e] = mc(c); place(el, x0 + e*ox*R*mk, y0 + oy*R*mk, r*R*mk); });
@@ -318,31 +320,6 @@ function layout() {
     const x0 = phone ? (left ? .6*R : vw - .6*R) : left ? .45*(cx - halfW) : vw - .45*(cx - halfW), y0 = Y0 + g*D + D*(phone ? .6 : .5);
     place(el, x0 + e*ox*R, y0 + oy*R, r*R);
   });
-  // the floor: a group by each stop, at the far edge beyond the stream's swing (the stop's own small pads are on its other side), and
-  // one round every other cluster, toward the edge and half under its pads. A group that would reach into the stream is moved out
-  // toward the edge (a little off the screen if need be), whole, rather than broken up; its bed spreads a little beyond it.
-  G.bed = [];
-  const fk = phone ? .8 : 1;
-  const group = (x0, y0, e, n) => {
-    const fy = hash(n + 410) > .5 ? -1 : 1;
-    for (let t = 0; t < 8; t++, x0 += e*.25*R) {
-      const items = BED[n % BED.length].map(([src, ox, oy, size], k) => ({ src: art(src), moss: src.startsWith('moss'),
-        x: x0 + e*ox*R*fk, y: y0 + fy*oy*R*fk, w: size*R*fk, rot: hash(n*9 + k + 400)*2*Math.PI, flip: hash(n*9 + k + 401) > .5 ? -1 : 1 }));
-      if (items.some(q => Math.abs(q.x - pathX(q.y)) < halfW*1.25 + q.w*.45)) continue;
-      const gx = items.reduce((a, q) => a + q.x, 0)/items.length, gy = items.reduce((a, q) => a + q.y, 0)/items.length;
-      const rad = 1.85*Math.max(...items.map(q => Math.hypot(q.x - gx, q.y - gy) + q.w*.45));
-      return G.bed.push({ x: gx, y: gy, rad, rot: hash(n + 420)*Math.PI, seed: 40*hash(n + 430), items });
-    }
-  };
-  stops.forEach((s, i) => { const e = i % 2 ? -1 : 1; group(e > 0 ? vw - .8*R : .8*R, s.y + .18*D, e, i); });
-  mids.forEach(({ c }, j) => { if (c % 2 && mids[j - 1]?.c !== c) { const [x0, y0, e] = mc(c); group(x0 + e*.7*R, y0 + R*.95, e, c + 2); } });
-  // and faint sand here and there over the rest of the floor: two patches in each gap between stops (and by the heading), anywhere
-  G.sand = [];
-  for (let g = -1; g < stops.length; g++) for (let k = 0; k < 2; k++) {
-    const h0 = 500 + g*7 + k*3;
-    G.sand.push({ x: vw*(.08 + .84*hash(h0)), y: Y0 + (g + .15 + .7*hash(h0 + 1))*D, rad: R*(phone ? 1.5 : 1.9)*(.8 + .5*hash(h0 + 2)),
-                  rot: hash(h0 + 3)*Math.PI, seed: 40*hash(h0 + 4) });
-  }
   // every pad, where it floats (page px), for the waves and the koi to rock (pond.bob, below)
   G.pads = [...world.querySelectorAll('.stop, .leaf')].map(el => ({ el, x: parseFloat(el.style.left), y: parseFloat(el.style.top),
     r: parseFloat(el.style.getPropertyValue('--r')), calm: 0 }));
@@ -374,9 +351,9 @@ if (pond) {
   pond.koiBody(koi, art('koi-ghost'));
   const koiSize = () => { const L = 1.45*G.z*clamp(Math.min(G.vw, G.vh)*.3, 150, 270); return [L, L*koi.ar]; };   // 1.45× the landing page's (× the big-screen scale)
 
-  // lotus petals afloat all down the page, white with a soft pink blush as at playwithvivian.com; the current carries the ones in the stream
+  // pearl-white lotus petals afloat all down the page (no pink blush); the current carries the ones in the stream
   const petals = Array.from({ length: Math.round(G.height/G.vh*6) }, () => ({
-    x: rnd(0, G.vw), y: rnd(0, G.height), rot: rnd(0, 6.3), spin: rnd(-.15, .15), size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3), pink: rnd(.35, 1) }));
+    x: rnd(0, G.vw), y: rnd(0, G.height), rot: rnd(0, 6.3), spin: rnd(-.15, .15), size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3) }));
   function stepPetals(dt) {
     for (const q of petals) {
       let vx = 5 + 3*Math.sin(T*.07 + q.ph), vy = 2.5*Math.sin(T*.05 + q.ph*1.7);
@@ -441,121 +418,6 @@ if (pond) {
   };
 
   const gl = pond.gl, compile = pond.program;   // (compiled in the background with the pond's own; they draw only within drawWater)
-
-  // ---------- the stones and moss (G.bed), drawn into the floor before any shadow, so the koi's and the leaves' fall on them: a little
-  // softened, and seen through the water, toward its blue and lower in contrast. The water then bends them with its ripples, plays
-  // its net of light over them and carries them into night and rose quartz with the rest of the floor; the koi and the pads pass
-  // over them. ----------
-  const bed = (() => {
-    const VS = `#version 300 es
-uniform vec2 uRes, uC[4]; uniform float uScroll; out vec2 vUv, vW;
-void main(){ vUv = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 c = uC[gl_VertexID], q = c / uRes * 2. - 1.; gl_Position = vec4(q.x, -q.y, 0, 1);
-  vW = vec2(c.x, uRes.y - c.y - uScroll); }`;   // (vW: where it lies in the water's net of light, pond.js)
-    // a stone or a clump of moss (premultiplied), from a small disc of samples (uPx: how soft); seen through the water: uMix of the
-    // floor's own blue (pond.js), uSat of its colour kept. Or (uShadow) a stone's soft contact shadow on the bed: its shape, very
-    // blurred (uBias), in the leaves' shadow colour. uK: the picture fills the middle 1/uK of the quad (room for that blur).
-    // uLight: how strongly the water's net of light plays over it (the same threads as on the floor, so the water bends both alike)
-    const item = compile(VS, `#version 300 es
-precision highp float;
-uniform sampler2D uTex; uniform vec2 uPx; uniform float uMix, uSat, uShadow, uBias, uK, uNight, uLight, uT; in vec2 vUv, vW; out vec4 o;
-${NOISE}${CAUSTICS}
-void main(){
-  vec2 uv = (vUv - .5)*uK + .5;
-  vec4 c = vec4(0);
-  for (int i = 0; i < 8; i++) { float f = (float(i) + .5)/8., a = float(i)*2.39996; c += texture(uTex, uv + sqrt(f)*vec2(cos(a), sin(a))*uPx, uBias); }
-  c /= 8.;
-  if (uShadow > 0.) {                                       // (faded out before the quad's edge, where the blur would be cut off)
-    vec2 e = min(vUv, 1. - vUv);
-    o = vec4(.16, .24, .36, 1.) * c.a * uShadow * smoothstep(0., .14, min(e.x, e.y)); return;
-  }
-  float l = dot(c.rgb, vec3(.3, .59, .11));
-  c.rgb = mix(mix(vec3(l), c.rgb, uSat) * vec3(.97, .99, 1.01), vec3(.775, .848, .915) * c.a, uMix + (1. - uMix)*.3*uNight);
-  if (uLight > 0.) c.rgb += vec3(.9, .95, 1.) * uLight * (1. - .7*uNight) * threads(vW/170., uT*.5) * c.a;
-  o = c;
-}`);
-    // a patch of the pond bed: muted sandy grey-beige with grey-green silt, fine sand (grain, a mottle of silt, tiny specks of dark and
-    // pale grit), patchy, its outline ragged and fading softly into the water. Under each group (uAmt ~1), and faint elsewhere on the
-    // floor (uAmt low), so the groups' beds aren't lone stains. uSize: the quad in px, so the grain is the same size everywhere and stays put
-    const patch = compile(VS, `#version 300 es
-precision highp float;
-uniform float uSeed, uNight, uRose, uAmt; uniform vec2 uSize; in vec2 vUv; out vec4 o;
-${NOISE}
-void main(){
-  vec2 p = vUv*2. - 1., q = vUv*uSize;
-  float r = length(p) + .5*(fbm(p*1.5 + uSeed, 4) - .45) + .16*(fbm(p*5. + uSeed*2.3, 3) - .5);
-  float a = smoothstep(.95, .1, r) * smoothstep(1., .75, length(p));                         // (never reaching the quad's edge)
-  float g = fbm(p*2.3 + uSeed*1.3 + 5.2, 4), b = fbm(p*3.4 - uSeed + 9.7, 3);
-  vec3 col = mix(vec3(.86, .81, .7), vec3(.64, .64, .53), smoothstep(.42, .68, g));          // sandy grey-beige, and grey-green silt
-  col = mix(col, vec3(.73, .67, .57), smoothstep(.5, .74, b)*.5);                            // a browner tinge here and there
-  col *= 1. + .14*(h(floor(q/1.2) + uSeed) - .5) + .12*(fbm(q/6. + uSeed, 3) - .5);           // grain, and a mottle of silt
-  vec2 cq = floor(q/4.), fq = fract(q/4.) - .5 - (vec2(h(cq + 1.7), h(cq + 5.3)) - .5)*.5;
-  float sk = h(cq + uSeed), dt = smoothstep(.3, .1, length(fq));                            // a speck in some 4 px cells
-  col = mix(col, col*.6, dt*step(.88, sk));
-  col = mix(col, vec3(.9, .89, .85), dt*step(.96, sk)*.8);
-  a *= .6 + .4*smoothstep(.28, .62, b);                                                     // patchy, never quite solid
-  // (night and rose deepen whatever differs from the day water: there it is drawn toward the water's own colour, so it stays a soft
-  // patch and doesn't turn to rust)
-  col = mix(col, vec3(.775, .848, .915), .6*uNight + .55*uRose*(1. - uNight));
-  o = vec4(col, 1.) * a * uAmt;
-}`);
-    const tex = {};
-    const texOf = src => tex[src] ??= (() => {
-      const t = {}, img = new Image();
-      img.onload = () => {
-        t.tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t.tx); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE);
-        t.ar = img.naturalHeight/img.naturalWidth;
-      };
-      img.src = src; return t;
-    })();
-    const vao = gl.createVertexArray(), C = new Float32Array(8), DIR = [.507, .862];   // (the light: shadows fall down and right)
-    // night and rose, faded in over 2 s as the water does (pond.js; at once with reduced motion)
-    const root = document.documentElement, ease = x => x*x*(3 - 2*x);
-    const fade = { n: +(root.dataset.mode === 'night'), r: +root.hasAttribute('data-rose'), t: performance.now() };
-    const quad = (p, x, y, w, h, rot, flip = 1) => {                       // a w × h quad centred on (x, y), turned
-      const c = Math.cos(rot), n = Math.sin(rot);
-      for (let i = 0; i < 4; i++) { const u = ((i & 1) - .5)*w*flip, v = ((i >> 1) - .5)*h; C[i*2] = x + u*c - v*n; C[i*2 + 1] = y + u*n + v*c; }
-      gl.uniform2fv(p.u.uC, C); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    };
-    return () => {
-      const vw = innerWidth, vh = innerHeight, wr = worldBox(), now = performance.now(), dt = Math.min(.1, (now - fade.t)/1000);
-      fade.t = now;
-      for (const [k, on] of [['n', root.dataset.mode === 'night'], ['r', root.hasAttribute('data-rose')]])
-        fade[k] = reduce.matches ? +on : clamp(fade[k] + (on ? dt : -dt)/2, 0, 1);
-      gl.bindVertexArray(vao);
-      const bedAt = (g, amt) => {                                          // a patch of the bed, if it's on screen
-        const gx = wr.left + g.x, gy = wr.top + g.y;
-        if (gy < -g.rad || gy > vh + g.rad) return false;
-        gl.useProgram(patch.p); gl.uniform2f(patch.u.uRes, vw, vh); gl.uniform1f(patch.u.uSeed, g.seed); gl.uniform1f(patch.u.uAmt, amt);
-        gl.uniform1f(patch.u.uNight, ease(fade.n)); gl.uniform1f(patch.u.uRose, ease(fade.r)); gl.uniform2f(patch.u.uSize, g.rad*2, g.rad*1.7);
-        quad(patch, gx, gy, g.rad*2, g.rad*1.7, g.rot);
-        return true;
-      };
-      for (const g of G.sand) bedAt(g, .42);
-      for (const g of G.bed) {
-        if (!bedAt(g, 1)) continue;
-        gl.useProgram(item.p); gl.uniform2f(item.u.uRes, vw, vh); gl.uniform1f(item.u.uNight, ease(fade.n));
-        gl.uniform1f(item.u.uScroll, pond.view.scroll); gl.uniform1f(item.u.uT, T);
-        for (const s of g.items) {
-          const t = texOf(s.src); if (!t.tx) continue;
-          const x = wr.left + s.x, y = wr.top + s.y, w = t.ar > 1 ? s.w/t.ar : s.w, h = w*t.ar;   // s.w: its longest side
-          gl.bindTexture(gl.TEXTURE_2D, t.tx);
-          if (!s.moss) {                                                    // a stone rests on the bed: its contact shadow first
-            gl.uniform1f(item.u.uShadow, .5); gl.uniform1f(item.u.uBias, 3.2); gl.uniform1f(item.u.uK, 1.3); gl.uniform2f(item.u.uPx, 0, 0); gl.uniform1f(item.u.uLight, 0);
-            quad(item, x + DIR[0]*.05*s.w, y + DIR[1]*.05*s.w, w*1.3, h*1.3, s.rot, s.flip);
-          }
-          // the moss nearly as it is, only just under the water; the stones a little deeper: softer, more of the water's blue, and
-          // catching the net of light, so they lie clearly below the pads
-          gl.uniform1f(item.u.uShadow, 0); gl.uniform1f(item.u.uBias, 0); gl.uniform1f(item.u.uK, 1);
-          gl.uniform1f(item.u.uMix, s.moss ? .17 : .36); gl.uniform1f(item.u.uSat, s.moss ? 1 : .88); gl.uniform1f(item.u.uLight, s.moss ? 0 : .15);
-          gl.uniform2f(item.u.uPx, (s.moss ? .35 : 1.25)/w, (s.moss ? .35 : 1.25)/h);
-          quad(item, x, y, w, h, s.rot, s.flip);
-        }
-      }
-    };
-  })();
 
   // ---------- every leaf's shadow on the pond floor, as at playwithvivian.com: soft and darker, falling the way the koi's does (down
   // and to the right). They are drawn into the floor before the water goes over it, so the ripples bend them as they bend the
@@ -770,7 +632,7 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
     }
     koi.spine = u => { const f = u*M, j = Math.min(M - 1, Math.floor(f)); return angs[j] + (angs[j + 1] - angs[j])*(f - j) + glance*Math.max(0, 1 - u/.3); };
     if (koi.ready) pond.buildMesh(koi, L, Hh);
-    pond.drawWater(dt, T, koi.ready ? [koi] : [], shade, bed);
+    pond.drawWater(dt, T, koi.ready ? [koi] : [], shade);
     stepPetals(dt);
     pond.drawPetals(petals.filter(q => q.y > sc - 30 && q.y < sc + vh + 30), -sc);
     pond.drawTop(T);

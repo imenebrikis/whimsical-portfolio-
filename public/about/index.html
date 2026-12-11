@@ -26,14 +26,14 @@
      The water under it all takes the taps and the sun's button, so only the links catch the pointer */
   main {
     --fs: clamp(4.5rem, min(9.5vw, 17vh), 12rem);                 /* the heading's size; the koi and its circle grow with it */
-    --gap: calc(var(--fs) * .75);                                  /* between the heading and the words (the koi's lane); the pair is centred */
+    --gap: calc(var(--fs) * .45);                                  /* between the heading and the words (the koi's lane); the pair is centred */
     position: relative; z-index: 2; box-sizing: border-box; min-height: 100vh; min-height: 100svh;
-    max-width: 1720px; margin: 0 auto; padding: clamp(76px, 11vh, 128px) clamp(24px, 5vw, 104px) clamp(36px, 7vh, 88px);
+    max-width: 1720px; margin: 0 auto; padding: clamp(76px, 11vh, 128px) clamp(24px, 5vw, 104px);   /* even top and bottom: the pair sits mid-screen */
     display: grid; grid-template-columns: auto minmax(0, 34rem); justify-content: center; column-gap: var(--gap); align-items: center;
     pointer-events: none;
   }
   .stage { align-self: stretch; display: grid; place-items: center; }
-  .mark { position: relative; top: calc(var(--fs) * .05); }   /* (so the words sit level with the middle of the words beside them) */
+  .mark { position: relative; }                  /* (the rings' frame; it shares its centre line with the words beside it) */
   h1 { position: relative; font-size: var(--fs); white-space: nowrap; }
   /* faint rings spreading slowly round the heading, as round something resting on the water: a bright crest, a soft shade under it */
   .ring { position: absolute; inset: -.32em -.42em; font-size: var(--fs); border-radius: 50%; opacity: 0;
@@ -45,7 +45,7 @@
 
   .info { pointer-events: auto; max-width: 34rem; }
   .info:not(.ready) { visibility: hidden; }       /* until its words are in: about.json, or the copy in the script if that fails */
-  .hi { margin: 0; font: 400 clamp(2.1rem, min(3.05vw, 5.4vh), 3.75rem)/1.02 "Instrument Serif", "Iowan Old Style", Georgia, serif; letter-spacing: -.015em; }
+  .hi { margin: 0; font: 400 clamp(1.8rem, min(2.6vw, 4.6vh), 3.2rem)/1.02 "Instrument Serif", "Iowan Old Style", Georgia, serif; letter-spacing: -.015em; }
   .lines { margin-top: clamp(12px, 2.2vh, 22px); font-size: clamp(15px, 1.2vw, 18px); line-height: 1.5; letter-spacing: .03em; opacity: var(--soft); }
   .lines p { margin: 0; text-wrap: pretty; }
   .lines p + p { margin-top: .5em; }
@@ -54,14 +54,13 @@
         box-shadow: 0 0 0 1px var(--ring), 0 0 20px 2px var(--glow), 0 4px 18px var(--pill-drop), inset 0 1px 0 var(--pill-hi); }
   .contact { margin-top: clamp(14px, 2.4vh, 22px); display: flex; flex-wrap: wrap; gap: 10px; }
 
-  /* phones, and tall narrow screens: stacked, the heading and the koi on top, the words below (it may scroll) */
+  /* phones, and tall narrow screens: stacked, the heading and the koi on top, the words below (it may scroll); the words' block
+     is centred, its lines all on one left edge as beside the heading */
   @media (max-width: 860px), (max-aspect-ratio: 4/5) {
-    main { --fs: clamp(4.25rem, 18vmin, 8.5rem); grid-template-columns: 1fr; align-content: start; padding-top: clamp(64px, 8vh, 96px); text-align: center; }
+    main { --fs: clamp(4.25rem, 18vmin, 8.5rem); grid-template-columns: 1fr; align-content: start; padding-top: clamp(64px, 8vh, 96px); padding-bottom: clamp(36px, 7vh, 88px); }
     .stage { min-height: calc(var(--fs) * 4.3); }
-    .mark { top: 0; margin-bottom: calc(var(--fs) * .5); }   /* room below the words for their reflection (drawn with the water) */
+    .mark { margin-bottom: calc(var(--fs) * .5); }   /* room below the words for their reflection (drawn with the water) */
     .info { margin: 0 auto; }
-    .go { margin-left: auto; margin-right: auto; }
-    .contact { justify-content: center; }
   }
   @media (prefers-reduced-motion: reduce) { .ring { display: none; } }
 </style>
@@ -292,9 +291,10 @@ void main(){
     addDrop(x, y, 4.5, 70);
   }
 
-  // a few pearl-white lotus petals adrift (no pink blush)
+  // a few lotus petals adrift, as on the landing page: pearl white with a soft pink blush (.35 … 1)
   const petals = Array.from({ length: 8 }, () => ({ x: rnd(0, innerWidth), y: rnd(0, innerHeight), rot: rnd(0, 6.3), spin: rnd(-.15, .15),
                                                      size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3) }));
+  for (const q of petals) q.pink = .35 + .65*q.ph/6.3;
 
   let T = 0, last = performance.now(), rainIn = 1;
   pond.run(function frame(now) {                                         // (paused while the tab is hidden)
