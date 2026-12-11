@@ -6,9 +6,10 @@
 <title>Imane · work</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="/work/projects.json" as="fetch" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
+<link rel="modulepreload" href="/pond/pond.js">
+<link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/work/work.css">
 <link rel="stylesheet" href="/pond/mode.css">
 <script src="/pond/mode.js"></script>
@@ -33,8 +34,6 @@
   <span class="pill soon">coming soon</span>
 </main>
 <script type="module">
-import { createPond } from '/pond/pond.js';
-
 const slug = location.pathname.replace(/\/+$/, '').split('/').pop();
 const projects = await fetch('/work/projects.json').then(r => r.json());
 const p = projects.find(p => p.slug === slug);
@@ -45,6 +44,8 @@ document.title = `${p ? p.name : 'not found'} · Imane`;
 document.querySelector('main').classList.add('ready');
 
 // the same calm water as the landing page: drops now and then, the pointer stirs it, a few pearl petals drift by
+// (loaded after the words are in, so they never wait for it)
+const { createPond } = await import('/pond/pond.js');
 const pond = createPond(document.getElementById('c'));
 if (pond) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -61,7 +62,7 @@ if (pond) {
   });
   addEventListener('pointerdown', e => { if (!e.target.closest('a')) pond.addDrop(e.clientX, e.clientY, 13.5, 240); });
   let T = 0, last = performance.now(), rainIn = 1;
-  (function frame(now) {
+  pond.run(function frame(now) {                                       // (paused while the tab is hidden)
     const dt = Math.min(.05, (now - last) / 1000) * (reduce.matches ? .25 : 1); last = now; T += dt;
     if ((rainIn -= dt) <= 0) { pond.addDrop(rnd(0, innerWidth), rnd(0, innerHeight), 4.5, 70); rainIn = rnd(.9, 2.4); }
     for (const q of petals) {
@@ -71,8 +72,7 @@ if (pond) {
     pond.drawWater(dt, T, []);
     pond.drawPetals(petals);
     pond.drawTop(T);
-    requestAnimationFrame(frame);
-  })(last);
+  });
 }
 </script>
 </body>

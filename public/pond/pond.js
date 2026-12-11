@@ -1,8 +1,10 @@
 // The shared pond: water (floor wash, ripples, swell, light), koi bodies, pearl petals, grain.
-// Used by the landing page, /work and the project pages, so a water tweak happens here, once.
+// Used by the landing page, /work, the project pages and /about, so a water tweak happens here, once.
 // createPond(canvas)                 → the still pond of the landing page
 // createPond(canvas, { stream: 1 })  → a page-tall pond that scrolls, with the winding stream of /work
 //                                      (the page sets pond.view.scroll / .path / .halfW every frame)
+// pond.run(frame) runs the page's frame (paused while hidden); the water draws nothing until its shaders are ready, then fades in.
+// art(name): a picture's url, phone-sized on phones.
 // Everything stream-only sits behind #ifdef STREAM, so the landing page compiles exactly the code it always had.
 // Modes (shared by every page, remembered; /pond/mode.js sets them before the first paint and /pond/mode.css colours the page):
 // day or night, switched by tapping the sun's or the moon's reflection, and rose quartz over either (pond.toggleRose()).
@@ -267,18 +269,18 @@ void main(){
 }`;
 
 const KOI_VS = `#version 300 es
-in vec2 aPos; in vec2 aUv; uniform vec2 uRes, uOff; out vec2 vUv;
+layout(location=0) in vec2 aPos; layout(location=1) in vec2 aUv; uniform vec2 uRes, uOff; out vec2 vUv;
 void main(){ vUv=aUv; vec2 p=(aPos+uOff)/uRes*2.-1.; gl_Position=vec4(p.x,-p.y,0,1); }`;
 
 const KOI_FS = `#version 300 es
 precision mediump float;
-uniform sampler2D uTex; uniform float uShadow, uBank, uSheen; in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform float uShadow, uBank, uSheen, uAlpha; in vec2 vUv; out vec4 o;
 ${MODE}
 void main(){
 #ifdef STREAM
-  if(uShadow > .5){ o = vec4(.16,.24,.36,1.) * textureLod(uTex, vUv, 5.).a * .34; return; }   // clear stream water: a firmer shadow
+  if(uShadow > .5){ o = vec4(.16,.24,.36,1.) * textureLod(uTex, vUv, 5.).a * .34 * uAlpha; return; }   // clear stream water: a firmer shadow
 #else
-  if(uShadow > .5){ o = vec4(.16,.24,.36,1.) * textureLod(uTex, vUv, 5.).a * .2; return; }
+  if(uShadow > .5){ o = vec4(.16,.24,.36,1.) * textureLod(uTex, vUv, 5.).a * .2 * uAlpha; return; }
 #endif
   // ponytail: body ≈ ellipse left-of-centre for a nose-left image; fins/tail beyond it fade to 60% (40% see-through)
   float d = length((vUv - vec2(.36,.5)) / vec2(.30,.21));
@@ -290,7 +292,7 @@ void main(){
     float a0 = texture(uTex, vUv).a, rim = clamp(a0 - textureLod(uTex, vUv, 3.).a, 0., 1.), back = smoothstep(.72, .97, textureLod(uTex, vUv, 5.).a);
     c.rgb = min(c.rgb + mix(vec3(.55,.68,.95), vec3(.92,.72,.84), uRose) * (rim*1.1 + back*.22) * c.a * uSheen*uNight, vec3(c.a));
   }
-  o = c;
+  o = c * uAlpha;
 }`;
 
 // a floating petal: one quad per petal, its shape drawn in the fragment shader (no images)
@@ -320,6 +322,22 @@ void main(){
   o = vec4(col, 1.) * a * TONE(.78, .7, .78, .7) * uAlpha;
 }`;
 
+// ---------- pictures: phone-sized on phones (pond/sm/: about as large as a phone shows them), full size elsewhere. Chosen once, at
+// load; a page's <link rel=preload> for one uses the same test: media="(max-width: 699px)" for the small one ----------
+// resolves once the page has first painted. The water's setup waits for it (its shaders always; /work's whole WebGL start), since that
+// work can keep a slow phone from showing anything for a second or more: the words come first
+export const painted = new Promise(done => {
+  if (PerformanceObserver.supportedEntryTypes?.includes('paint'))
+    new PerformanceObserver((_, o) => { o.disconnect(); done(); }).observe({ type: 'paint', buffered: true });
+  else requestAnimationFrame(() => requestAnimationFrame(done));   // (no paint timing: two frames in)
+  setTimeout(done, 5000);   // ponytail: safety net, so the water can never wait for ever on a paint entry that doesn't come
+});
+let didPaint = false;
+painted.then(() => didPaint = true);
+
+export const small = innerWidth < 700;
+export const art = name => `/pond/${small ? 'sm/' : ''}${name}.webp`;
+
 // ---------- modes ----------
 const root = document.documentElement, reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const isNight = () => root.dataset.mode === 'night', isRose = () => root.hasAttribute('data-rose');
@@ -344,6 +362,7 @@ export function createPond(canvas, { stream = false } = {}) {
     const now = performance.now(), dt = Math.min(.1, (now - fade.t) / 1000); fade.t = now;
     for (const [k, on, s] of [['n', isNight(), 2], ['r', isRose(), 2], ['h', orbHover, .35]])
       fade[k] = reduceMotion.matches ? +on : Math.min(1, Math.max(0, fade[k] + (on ? dt : -dt)/s));
+    return dt;
   }
   const tone = p => { const e = x => x*x*(3 - 2*x); gl.uniform1f(p.u.uNight, e(fade.n)); gl.uniform1f(p.u.uRose, e(fade.r)); };
   // the sun's / moon's reflection, upper left (where the light comes from: the shadows fall down and right), and the button over it
@@ -356,19 +375,35 @@ export function createPond(canvas, { stream = false } = {}) {
   canvas.after(orbBtn);
   const view = { scroll: 0, path: [0, 0, 1, 0], halfW: 0 };   // stream pages only: page scroll + the stream's shape
 
+  // the shaders never hold up the page's words: they are only handed to the GPU once the page has first painted (compiling them can
+  // keep the GPU from showing anything else meanwhile), and compile in the background where the browser can
+  // (KHR_parallel_shader_compile). Nothing is drawn until every program is linked (settle, below); then its uniforms are looked up.
+  // A page's own programs (pond.program) join the same queue
+  const par = gl.getExtension('KHR_parallel_shader_compile'), pending = [];
   function prog(vs, fs) {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const r = { p: gl.createProgram(), u: {}, sh: null, vs, fs };
+    pending.push(r);
+    return r;
+  }
+  function submit(r) {
+    r.sh = [[gl.VERTEX_SHADER, r.vs], [gl.FRAGMENT_SHADER, r.fs]].map(([type, src]) => {
       const s = gl.createShader(type);
       gl.shaderSource(s, stream ? src.replace('\n', '\n#define STREAM\n') : src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-      gl.attachShader(p, s);
+      gl.attachShader(r.p, s); return s;
+    });
+    gl.linkProgram(r.p);
+  }
+  function settle() {
+    if (!pending.length) return true;
+    if (!didPaint) return false;
+    for (const r of pending) if (!r.sh) submit(r);
+    if (par && !pending.every(r => gl.getProgramParameter(r.p, par.COMPLETION_STATUS_KHR))) return false;
+    for (const { p, u, sh } of pending.splice(0)) {                 // all linked: asking costs nothing now
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) + sh.map(s => gl.getShaderInfoLog(s)).join('\n'));
+      const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
     }
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, name); }
-    return { p, u };
+    return true;
   }
   const floorP = prog(QUAD_VS, FLOOR_FS), simP = prog(QUAD_VS, SIM_FS), waterP = prog(QUAD_VS, WATER_FS),
         topP = prog(QUAD_VS, TOP_FS), koiP = prog(KOI_VS, KOI_FS), petalP = prog(PETAL_VS, PETAL_FS);
@@ -401,7 +436,7 @@ export function createPond(canvas, { stream = false } = {}) {
     const a = j*VPR + i, b = a + VPR; idx.push(a, b, a+1, a+1, b, b+1);
   }
   const ibo = gl.createBuffer();
-  const aPosK = gl.getAttribLocation(koiP.p, 'aPos'), aUvK = gl.getAttribLocation(koiP.p, 'aUv');
+  const aPosK = 0, aUvK = 1;                                          // (fixed in KOI_VS: asking the program would wait for its link)
 
   // gives koi k (the page's: where it is and how it moves: x, y, a, av, sp, bank, phase, burst) its GL body;
   // k.ready turns true once the image is in
@@ -460,7 +495,11 @@ export function createPond(canvas, { stream = false } = {}) {
 
   // ---------- render targets ----------
   // a scrolling page paints its floor two screens tall and slides through it, repainting every half screen
-  let dpr = 1, floorT, sceneT, fishT, simA, simB, sw = 1, sh = 1, floorS0 = 0;
+  let dpr = 1, floorT, sceneT, fishT, simA, simB, sw = 1, sh = 1, floorS0 = 0, floorDue = true;
+  // resolution: at most 1.5 device px per css px (phones: half their own), at most PIXELS in all (big and high-density screens),
+  // times the quality level (run, below: lighter if the frame rate drops)
+  const PIXELS = 4.5e6, LEVELS = [1, .8, .64];
+  let level = 0;
   function paintFloor(s0) {
     floorS0 = s0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, floorT.f); gl.viewport(0, 0, floorT.w, floorT.h);
@@ -469,7 +508,7 @@ export function createPond(canvas, { stream = false } = {}) {
     drawQuad();
   }
   function resize() {
-    dpr = Math.min(devicePixelRatio || 1, 1.5);   // ponytail: capped for phones; raise if koi look soft on retina
+    dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(PIXELS / (W()*H()))) * LEVELS[level];   // ponytail: raise 1.5 if koi look soft on retina
     const cw = Math.round(W()*dpr), ch = Math.round(H()*dpr);
     canvas.width = cw; canvas.height = ch;
     const [ox, oy, or] = orb();
@@ -477,7 +516,7 @@ export function createPond(canvas, { stream = false } = {}) {
     floorT = target(cw, stream ? ch*2 : ch, false, floorT); sceneT = target(cw, ch, false, sceneT); fishT = target(cw, ch, false, fishT);
     sw = simOK ? Math.ceil(W()/3) : 1; sh = simOK ? Math.ceil(H()/3) : 1;   // one ripple cell = 3 css px
     simA = target(sw, sh, simOK, simA); simB = target(sw, sh, simOK, simB);
-    paintFloor(stream ? view.scroll - H()/2 : 0);
+    floorDue = true;                                                   // painted on the next frame the programs are ready
   }
   addEventListener('resize', resize); resize();
 
@@ -503,9 +542,12 @@ export function createPond(canvas, { stream = false } = {}) {
   // under (optional): a page's own shadows for the floor, drawn after the koi's, so the water bends them the same way; it is given
   // a function that binds the floor again (it may draw elsewhere first) and must leave TEXTURE0 active and the blend equation ADD
   // floor (optional): a page's own things lying on the floor (stones, moss), drawn into it before every shadow (premultiplied, TEXTURE0)
+  // (returns false, drawing nothing, until the shaders are ready: the page's own gradient shows until then)
   function drawWater(dt, T, order, under, floor) {
-    stepFade();
+    const fdt = stepFade();
+    if (!settle()) return false;
     gl.disable(gl.BLEND); gl.activeTexture(gl.TEXTURE0);
+    if (floorDue) { floorDue = false; paintFloor(stream ? view.scroll - H()/2 : 0); }
     let fy = 0;
     if (stream) {
       shiftAcc += view.scroll - lastScroll; lastScroll = view.scroll;
@@ -522,12 +564,14 @@ export function createPond(canvas, { stream = false } = {}) {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (floor) { gl.bindFramebuffer(gl.FRAMEBUFFER, sceneT.f); gl.viewport(0, 0, sceneT.w, sceneT.h); floor(); }
     gl.useProgram(koiP.p); gl.uniform2f(koiP.u.uRes, W(), H()); gl.uniform1i(koiP.u.uTex, 0); tone(koiP);
+    for (const k of order) k.seen = reduceMotion.matches ? 1 : Math.min(1, (k.seen || 0) + fdt/.9);   // a koi fades in as it first shows
     for (const pass of [1, 0]) for (const k of order) {     // soft shadows on the floor first, then the koi
       gl.bindFramebuffer(gl.FRAMEBUFFER, pass ? sceneT.f : fishT.f); gl.viewport(0, 0, sceneT.w, sceneT.h);
       gl.bindVertexArray(k.vao); gl.bindBuffer(gl.ARRAY_BUFFER, k.vbo);
       if (pass) gl.bufferSubData(gl.ARRAY_BUFFER, 0, k.verts);
       gl.bindTexture(gl.TEXTURE_2D, k.tex);
       gl.uniform1f(koiP.u.uShadow, pass); gl.uniform1f(koiP.u.uBank, k.bank); gl.uniform1f(koiP.u.uSheen, k.sheen || 0);   // k.sheen: a dark koi
+      gl.uniform1f(koiP.u.uAlpha, (k.alpha ?? 1) * k.seen*k.seen*(3 - 2*k.seen));                                          // k.alpha: a page may fade it (and its shadow)
       gl.uniform2f(koiP.u.uOff, pass ? k.L*.05 : 0, pass ? k.L*.085 : 0);
       gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
     }
@@ -548,10 +592,12 @@ export function createPond(canvas, { stream = false } = {}) {
     }
     drawQuad();
     gl.activeTexture(gl.TEXTURE0);
+    return true;
   }
 
   // pearl petals floating on the surface: { x, y, rot, size, tint } in screen px (offY shifts them all, for scrolling)
   function drawPetals(petals, offY = 0) {
+    if (pending.length) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(petalP.p); gl.bindVertexArray(petalQuad);
     gl.uniform2f(petalP.u.uRes, W(), H()); gl.uniform1f(petalP.u.uAlpha, 1); tone(petalP);
@@ -565,11 +611,45 @@ export function createPond(canvas, { stream = false } = {}) {
 
   // paper grain, vignette and floating light specks, over everything
   function drawTop(T) {
+    if (pending.length) return;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.SRC_ALPHA);        // dst × grain × vignette + specks
     gl.useProgram(topP.p); gl.uniform2f(topP.u.uRes, W(), H()); gl.uniform1f(topP.u.uDpr, dpr); gl.uniform1f(topP.u.uT, T); tone(topP);
     drawQuad();
+    if (!shown) shown = canvas.classList.add('on') ?? true;           // the first whole frame: the water fades in (/pond/mode.css)
   }
+  let shown = false;
+
+  // the page's frame, on every animation frame while the tab is visible and the canvas on screen (paused otherwise). It watches the
+  // frame rate once the water is up: under ~45 fps over 2 s, a lighter quality level (fewer pixels; LEVELS), down to the last
+  function run(frame) {
+    let id = 0, onScreen = true, last = 0, sum = 0, n = 0, warm = true;
+    const go = () => {
+      const on = onScreen && !document.hidden;
+      if (on && !id) { last = 0; id = requestAnimationFrame(tick); }    // (resuming: the time away is no frame)
+      if (!on && id) { cancelAnimationFrame(id); id = 0; }
+    };
+    const tick = now => {
+      const gap = last ? now - last : 0; last = now;
+      if (gap && !pending.length && level < LEVELS.length - 1) {
+        sum += gap; n++;
+        if (sum > 2000) {
+          if (!warm && sum/n > 1000/45) { level++; resize(); }           // (the first 2 s, as pictures come in, don't count)
+          warm = false; sum = n = 0;
+        }
+      }
+      frame(now);
+      id = requestAnimationFrame(tick);
+    };
+    document.addEventListener('visibilitychange', go);
+    new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; go(); }).observe(canvas);
+    go();
+  }
+  // program(vs, fs): a page's own, compiled with the pond's (its uniforms, in .u, are there once ready())
+  const ready = () => !pending.length;
 
   const toggleRose = () => setMode(isNight(), !isRose());       // the second secret (a tap on a lotus, on /work)
-  return { gl, view, koiBody, buildMesh, addLine, addDrop, drawWater, drawPetals, drawTop, toggleRose };
+  // the ripple height field (R = height, y up, one texel per 3 css px), for a page's own things on the surface to ripple with
+  // the water (the heading's reflection on /about)
+  const ripples = () => simA.t;
+  return { gl, view, koiBody, buildMesh, addLine, addDrop, drawWater, drawPetals, drawTop, toggleRose, ripples, run, program: prog, ready };
 }

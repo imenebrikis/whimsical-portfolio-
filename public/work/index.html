@@ -6,14 +6,20 @@
 <title>my work · Imane</title>
 <meta name="description" content="Imane's work: follow the white koi down the stream.">
 <link rel="icon" href="data:,">
-<link rel="preload" href="/pond/koi-ghost.webp" as="image">
+<link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/work/projects.json" as="fetch" crossorigin>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
+<link rel="modulepreload" href="/pond/pond.js">
+<!-- the koi's picture, phone-sized on phones (the same test as pond.js's art()); the pads load as they come near the screen -->
+<link rel="preload" href="/pond/sm/koi-ghost.webp" as="image" media="(max-width: 699px)">
+<link rel="preload" href="/pond/koi-ghost.webp" as="image" media="(min-width: 700px)">
+<link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/work/work.css">
 <link rel="stylesheet" href="/pond/mode.css">
 <script src="/pond/mode.js"></script>
+<!-- with WebGL the pads wear its look (.gl) from their very first style, so they never ease into it (a 2 s filter change on every pad) -->
+<script>if (window.WebGL2RenderingContext) document.documentElement.classList.add('gl');</script>
 <style>
   html, body { overflow-x: hidden; }
   /* the heading near the top of the first screen, in the landing page's "hi, i'm Imane" type and size */
@@ -35,8 +41,9 @@
   .pad .lily { transform: scaleX(var(--flip)); filter: var(--tone, ) var(--wet); }
   /* a faint sky sheen sliding slowly over each pad, as over the water round it: a soft light patch, kept to the leaf by its own picture
      (--src), drifting the same way on every pad whichever way the pad is turned */
+  /* (--src is given once the leaf's picture is in: until then, nothing) */
   .pad .sheen { position: absolute; inset: 0; overflow: hidden; transform: scaleX(var(--flip)); mix-blend-mode: screen; opacity: var(--sheen-o);
-                -webkit-mask: var(--src) center / contain no-repeat; mask: var(--src) center / contain no-repeat; }
+                -webkit-mask: var(--src, linear-gradient(#0000, #0000)) center / contain no-repeat; mask: var(--src, linear-gradient(#0000, #0000)) center / contain no-repeat; }
   .pad .sheen::before { content: ''; position: absolute; inset: -60%; transform: scaleX(var(--flip)) rotate(calc(var(--rot) * -1));
                         background: radial-gradient(22% 13% at 50% 50%, var(--sheen), transparent);
                         animation: sheen var(--sd) ease-in-out var(--fdel) infinite alternate; }
@@ -63,13 +70,15 @@
   .gl .pad { --contact: drop-shadow(var(--cx) var(--cy) calc(var(--r) * .018) color-mix(in srgb, var(--shade-2) 55%, transparent)); filter: var(--contact); }
   .gl .leaf.over .pad { filter: var(--contact) drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)); }
   /* by night the leaves and flowers are moonlit (darker, cooler, a little greyer) */
-  .gl .pad { transition: filter 2s ease-in-out; }
+  /* (.laid: not before the pads first have their sizes, or they would ease into their first shadow, every pad redrawn for 2 s) */
+  .gl.laid .pad { transition: filter 2s ease-in-out; }
   .gl[data-mode=night] .pad { filter: var(--contact) brightness(.68) saturate(.8) hue-rotate(6deg); }
   .gl[data-mode=night] .leaf.over .pad { filter: var(--contact) drop-shadow(2px 4px 5px color-mix(in srgb, var(--shade) 20%, transparent)) brightness(.68) saturate(.8) hue-rotate(6deg); }
   @keyframes float { from { transform: translate(calc(var(--dx) * -1), calc(var(--dy) * -.5)); } to { transform: translate(var(--dx), var(--dy)); } }
   @keyframes turn  { from { transform: rotate(calc(var(--rot) - 3deg)); } to { transform: rotate(calc(var(--rot) + 3deg)); } }
   @keyframes sheen { from { translate: -30% -14%; } to { translate: 30% 14%; } }
-  @media (prefers-reduced-motion: reduce) { .float, .pad, .pad .sheen::before { animation: none; } .tag .pill, .gl .pad { transition: none; } }
+  .far .float, .far .pad, .far .sheen::before { animation-play-state: paused; }   /* (well off screen: see .far, below) */
+  @media (prefers-reduced-motion: reduce) { .float, .pad, .pad .sheen::before { animation: none; } .tag .pill, .gl.laid .pad { transition: none; } }
 </style>
 </head>
 <body>
@@ -124,7 +133,7 @@
 </header>
 <main id="world" aria-label="projects"></main>
 <script type="module">
-import { createPond, NOISE, CAUSTICS } from '/pond/pond.js';
+import { createPond, NOISE, CAUSTICS, art, painted } from '/pond/pond.js';
 
 // Everything grows from projects.json: one pad per project, then a "more soon" pad; the stream and the page are as long as that.
 const projects = await fetch('/work/projects.json').then(r => r.json());
@@ -162,6 +171,13 @@ function padLook(el, s, rot = hash(s)*360, flip = hash(s + .5) > .5 ? -1 : 1) {
               cx: px(x*Math.cos(a) - y*Math.sin(a)), cy: px(x*Math.sin(a) + y*Math.cos(a)), sd: `${(10 + 6*hash(s + 8)).toFixed(1)}s` };
   for (const k in v) el.style.setProperty('--' + k, v[k]);
 }
+// a leaf's picture (phone-sized on phones) loads as it comes near the screen; its sheen is kept to the leaf by that same picture, so it
+// is given it once it's in
+const leaf = pad => `<img class="lily" alt="" loading="lazy" decoding="async" src="${art(pad)}"><i class="sheen"></i>`;
+function sheenWhenIn(img) {
+  const on = () => img.parentNode.style.setProperty('--src', `url(${img.src})`);
+  img.complete && img.naturalWidth ? on() : img.addEventListener('load', on, { once: true });
+}
 // measured from the images: the deepest point of each lily's cut and its mouth, in pad radii from the pad's centre (y down)
 const NOTCH = { 2: [[.276, .012], [.956, .048]], 3: [[.113, .125], [.423, .744]] };
 const stops = [...projects, null].map((p, i) => {
@@ -179,8 +195,9 @@ const stops = [...projects, null].map((p, i) => {
     for (const [k, v] of Object.entries({ lx: `${((1 + .78*Math.cos(phi - rot))*50).toFixed(1)}%`, ly: `${((1 + .78*Math.sin(phi - rot))*50).toFixed(1)}%`,
          lr: `${Math.round(-rot*180/Math.PI + 30*hash(i + 7) - 15)}deg` })) el.style.setProperty('--' + k, v);
   } else padLook(el, i, hash(i)*360, flip);
-  el.innerHTML = `<div class="float"><div class="pad" style="--src: url(/pond/${pad}.webp)"><img class="lily" alt="" src="/pond/${pad}.webp"><i class="sheen"></i>${
-    bloom ? '<img class="bloom" alt="" src="/pond/lotus.webp">' : ''}</div><div class="tag"></div></div>`;
+  el.innerHTML = `<div class="float"><div class="pad">${leaf(pad)}${
+    bloom ? `<img class="bloom" alt="" loading="lazy" decoding="async" src="${art('lotus')}">` : ''}</div><div class="tag"></div></div>`;
+  sheenWhenIn(el.querySelector('.lily'));
   tone(el.querySelector('.lily'), i*5 + 2);
   const tag = el.querySelector('.tag');
   if (p) {
@@ -234,7 +251,8 @@ function flat(g, over, seed, pad) {
   over ? world.appendChild(el) : world.insertBefore(el, world.firstChild);
   el.className = over ? 'leaf over' : 'leaf'; el.dataset.g = g;
   padLook(el, seed);
-  el.innerHTML = `<div class="float"><div class="pad" style="--src: url(/pond/${pad}.webp)"><img class="lily" alt="" src="/pond/${pad}.webp"><i class="sheen"></i></div></div>`;
+  el.innerHTML = `<div class="float"><div class="pad">${leaf(pad)}</div></div>`;
+  sheenWhenIn(el.querySelector('.lily'));
   tone(el.querySelector('.lily'), seed);
   return el;
 }
@@ -260,6 +278,8 @@ const BED = [   // a group, in drawing order: [stone or moss, x (toward the scre
 
 // ---------- layout: the stream is x(y) = cx + A·cos(π (y − y0) / D), one bend per stop; pads sit in the hollow of each bend ----------
 const G = {};
+// #world's box on screen, from the layout and the scroll: no asking the page for it each frame (that would make it lay itself out)
+const worldBox = () => ({ left: G.wx, top: G.wy - scrollY });
 const pathX = y => G.cx + G.A*Math.cos(Math.PI*(y - G.Y0)/G.D);
 const pathDX = y => -G.A*Math.PI/G.D*Math.sin(Math.PI*(y - G.Y0)/G.D);
 function layout() {
@@ -306,7 +326,7 @@ function layout() {
   const group = (x0, y0, e, n) => {
     const fy = hash(n + 410) > .5 ? -1 : 1;
     for (let t = 0; t < 8; t++, x0 += e*.25*R) {
-      const items = BED[n % BED.length].map(([src, ox, oy, size], k) => ({ src: `/pond/${src}.webp`, moss: src.startsWith('moss'),
+      const items = BED[n % BED.length].map(([src, ox, oy, size], k) => ({ src: art(src), moss: src.startsWith('moss'),
         x: x0 + e*ox*R*fk, y: y0 + fy*oy*R*fk, w: size*R*fk, rot: hash(n*9 + k + 400)*2*Math.PI, flip: hash(n*9 + k + 401) > .5 ? -1 : 1 }));
       if (items.some(q => Math.abs(q.x - pathX(q.y)) < halfW*1.25 + q.w*.45)) continue;
       const gx = items.reduce((a, q) => a + q.x, 0)/items.length, gy = items.reduce((a, q) => a + q.y, 0)/items.length;
@@ -327,21 +347,31 @@ function layout() {
   G.pads = [...world.querySelectorAll('.stop, .leaf')].map(el => ({ el, x: parseFloat(el.style.left), y: parseFloat(el.style.top),
     r: parseFloat(el.style.getPropertyValue('--r')), calm: 0 }));
   if (pond) { pond.view.path = [cx, A, D, Y0]; pond.view.halfW = halfW; }
+  G.wx = world.offsetLeft; G.wy = world.offsetTop;           // where #world lies on the page (worldBox, above): read last, all laid out
 }
 
 // ---------- the water and the koi ----------
-const pond = createPond(document.getElementById('c'), { stream: true });
-document.documentElement.classList.toggle('gl', !!pond);
+// WebGL is only started once the page has first painted (below): setting it up can keep a slow phone from showing anything for a
+// second. The pads have its look (.gl, set in the head) from the start; if it fails after all, they go back to their own shadows
+let pond = null;
 layout();
+document.documentElement.classList.add('laid');   // (layout() ends by laying the page out: the pads' first shadows are in)
+// a pad well off screen stops drifting until it comes near again (.far): one moving pad costs the page a little every frame
+{ const io = new IntersectionObserver(es => { for (const e of es) e.target.classList.toggle('far', !e.isIntersecting); }, { rootMargin: '50% 0px' });
+  for (const el of world.querySelectorAll('.stop, .leaf')) io.observe(el); }
 let lastSize = [innerWidth, innerHeight];
 addEventListener('resize', () => {    // phones resize a little as the address bar slides: only re-lay for real changes
   if (innerWidth !== lastSize[0] || Math.abs(innerHeight - lastSize[1]) > lastSize[1]*.2) { lastSize = [innerWidth, innerHeight]; layout(); }
 });
+await painted;
+pond = createPond(document.getElementById('c'), { stream: true });
+document.documentElement.classList.toggle('gl', !!pond);
 if (pond) {
+  pond.view.path = [G.cx, G.A, G.D, G.Y0]; pond.view.halfW = G.halfW;   // (layout() keeps them from now on)
   const { addDrop, addLine } = pond;
   const koi = { x: 0, y: 0, a: Math.PI/2, av: 0, sp: 0, bank: 0, phase: 0, burst: 0, ky: null, dir: 1, hold: 0, wakeIn: 0,
                beat: .7 };   // a calmer tail than in the open pond: the long koi's tail stays in the stream
-  pond.koiBody(koi, '/pond/koi-ghost.webp');
+  pond.koiBody(koi, art('koi-ghost'));
   const koiSize = () => { const L = 1.45*G.z*clamp(Math.min(G.vw, G.vh)*.3, 150, 270); return [L, L*koi.ar]; };   // 1.45× the landing page's (× the big-screen scale)
 
   // lotus petals afloat all down the page, white with a soft pink blush as at playwithvivian.com; the current carries the ones in the stream
@@ -410,18 +440,7 @@ if (pond) {
     for (const p of G.pads) { const d = Math.max(0, Math.hypot(p.x - x, p.y - scrollY - y) - p.r); if (d < reach) bob(p, amp*(1 - d/reach), d/125); }
   };
 
-  const gl = pond.gl;
-  const compile = (vs, fs) => {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
-      gl.attachShader(p, sh);
-    }
-    gl.linkProgram(p);
-    const u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n.replace('[0]', '')] = gl.getUniformLocation(p, n); }
-    return { p, u };
-  };
+  const gl = pond.gl, compile = pond.program;   // (compiled in the background with the pond's own; they draw only within drawWater)
 
   // ---------- the stones and moss (G.bed), drawn into the floor before any shadow, so the koi's and the leaves' fall on them: a little
   // softened, and seen through the water, toward its blue and lower in contrast. The water then bends them with its ripples, plays
@@ -501,7 +520,7 @@ void main(){
       gl.uniform2fv(p.u.uC, C); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     return () => {
-      const vw = innerWidth, vh = innerHeight, wr = world.getBoundingClientRect(), now = performance.now(), dt = Math.min(.1, (now - fade.t)/1000);
+      const vw = innerWidth, vh = innerHeight, wr = worldBox(), now = performance.now(), dt = Math.min(.1, (now - fade.t)/1000);
       fade.t = now;
       for (const [k, on] of [['n', root.dataset.mode === 'night'], ['r', root.hasAttribute('data-rose')]])
         fade[k] = reduce.matches ? +on : clamp(fade[k] + (on ? dt : -dt)/2, 0, 1);
@@ -581,8 +600,8 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
       };
       img.src = src; return t;
     })();
-    // the casters: every pad and the flower on it
-    const casters = [...world.children].flatMap(root => [...root.querySelectorAll('img')].map(img => ({ root, img, t: texFor(img.src) })));
+    // the casters: every pad and the flower on it (each one's shadow picture is loaded once it comes near the screen)
+    const casters = [...world.children].flatMap(root => [...root.querySelectorAll('img')].map(img => ({ root, img, t: null })));
     // an element's box → #world's, through every transform it and its parents have now
     const len = (v, size) => v.endsWith('%') ? parseFloat(v)*size/100 : parseFloat(v);
     function toWorld(el) {
@@ -599,7 +618,7 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
       return m;
     }
     const vao = gl.createVertexArray(), C = new Float32Array(8), B = new Float32Array(8);
-    let fb = null;
+    let fb = null, frameNo = 0;
     return bindFloor => {
       const vw = innerWidth, vh = innerHeight, fw = Math.ceil(vw/2), fh = Math.ceil(vh/2);   // at half resolution: they are soft anyway
       if (!fb || fb.w !== fw || fb.h !== fh) {
@@ -613,19 +632,28 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb.f); gl.viewport(0, 0, fw, fh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.bindVertexArray(vao);
       gl.useProgram(cast.p); gl.uniform2f(cast.u.uRes, vw, vh);
-      const wr = world.getBoundingClientRect(), o0 = .24*G.R, b0 = .11*G.R;     // a pad's: offset and blur (px)
+      // where each leaf lies now (its drift and turn, as the browser has them) is read every third frame: reading it makes the page
+      // update every animated leaf's style, and they move only a few px a second. In between, the shadows keep their places on the page
+      const wr = worldBox(), o0 = .24*G.R, b0 = .11*G.R, fresh = frameNo++ % 3 === 0;   // a pad's: offset and blur (px)
       for (const k of casters) {
-        const ry = wr.top + k.root.offsetTop;
-        if (!k.t.tx || ry < -400 || ry > vh + 400) continue;
-        const img = k.img, m = toWorld(img), W = img.offsetWidth, H = img.offsetHeight;
-        const f = Math.min(W/img.naturalWidth, H/img.naturalHeight), iw = img.naturalWidth*f, ih = img.naturalHeight*f, ix = (W - iw)/2, iy = (H - ih)/2;  // object-fit: contain
-        for (let i = 0; i < 4; i++) {                                          // the corners of its shadow image: the leaf ± half its size
-          const p = m.transformPoint(new DOMPoint(ix + ((i & 1)*2 - .5)*iw, iy + ((i >> 1)*2 - .5)*ih));
-          C[i*2] = wr.left + p.x + DIR[0]*o0; C[i*2 + 1] = wr.top + p.y + DIR[1]*o0; B[i*2] = b0; B[i*2 + 1] = .58;
+        const ry = wr.top + parseFloat(k.root.style.top);
+        if (ry < -400 || ry > vh + 400) continue;
+        k.t ??= texFor(k.img.src);
+        if (!k.t.tx) continue;
+        if (fresh || k.v !== G.v) {
+          const img = k.img, m = toWorld(img), W = img.offsetWidth, H = img.offsetHeight;
+          const f = Math.min(W/img.naturalWidth, H/img.naturalHeight), iw = img.naturalWidth*f, ih = img.naturalHeight*f, ix = (W - iw)/2, iy = (H - ih)/2;  // object-fit: contain
+          k.q ??= new Float32Array(8);
+          for (let i = 0; i < 4; i++) {                                        // the corners of its shadow image: the leaf ± half its size
+            const p = m.transformPoint(new DOMPoint(ix + ((i & 1)*2 - .5)*iw, iy + ((i >> 1)*2 - .5)*ih));
+            k.q[i*2] = p.x + DIR[0]*o0; k.q[i*2 + 1] = p.y + DIR[1]*o0;
+          }
+          k.px = [1/(2*iw*Math.hypot(m.a, m.b)), 1/(2*ih*Math.hypot(m.c, m.d))]; k.v = G.v;
         }
+        for (let i = 0; i < 4; i++) { C[i*2] = wr.left + k.q[i*2]; C[i*2 + 1] = wr.top + k.q[i*2 + 1]; B[i*2] = b0; B[i*2 + 1] = .58; }
         gl.bindTexture(gl.TEXTURE_2D, k.t.tx);
         gl.uniform2fv(cast.u.uC, C); gl.uniform2fv(cast.u.uB, B);
-        gl.uniform2f(cast.u.uPx, 1/(2*iw*Math.hypot(m.a, m.b)), 1/(2*ih*Math.hypot(m.c, m.d))); gl.uniform2f(cast.u.uSize, ...k.t.size);
+        gl.uniform2f(cast.u.uPx, ...k.px); gl.uniform2f(cast.u.uSize, ...k.t.size);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
       gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -746,9 +774,8 @@ void main(){ float s = texture(uS, gl_FragCoord.xy / uSize).r; o = vec4(vec3(.16
     stepPetals(dt);
     pond.drawPetals(petals.filter(q => q.y > sc - 30 && q.y < sc + vh + 30), -sc);
     pond.drawTop(T);
-    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  pond.run(frame);                     // (paused while the tab is hidden)
 }
 </script>
 </body>

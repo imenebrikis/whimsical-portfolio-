@@ -1,0 +1,13 @@
+{
+  "hi": "imane briki.",
+  "lines": [
+    "20-year-old AI for IoT master’s student from algeria, with a bachelor’s in computer systems engineering. i’m passionate about building cool things and creating solutions that actually solve problems. hit me up for a project!"
+  ],
+  "work": { "label": "see my work", "href": "/work" },
+  "contact": [
+    { "label": "email",    "href": "#" },
+    { "label": "github",   "href": "#" },
+    { "label": "linkedin", "href": "#" },
+    { "label": "cv",       "href": "#" }
+  ]
+}

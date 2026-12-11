@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>about me · Imane</title>
+<meta name="description" content="About Imane: information systems engineer from Mostaganem, studying AI for the internet of things.">
+<link rel="icon" href="data:,">
+<link rel="preload" href="/about/about.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="/pond/pond.js">
+<link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<!-- the koi's picture, phone-sized on phones (the same test as pond.js's art()) -->
+<link rel="preload" href="/pond/sm/koi-ink.webp" as="image" media="(max-width: 699px)">
+<link rel="preload" href="/pond/koi-ink.webp" as="image" media="(min-width: 700px)">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/work/work.css">
+<link rel="stylesheet" href="/pond/mode.css">
+<script src="/pond/mode.js"></script>
+<style>
+  html, body { overflow-x: hidden; }
+  .back { position: absolute; z-index: 3; left: clamp(14px, 2.6vw, 40px); top: clamp(14px, 2.6vw, 36px); }
+
+  /* one screen on a laptop: the heading (and the koi's circle round it) on the left, the words about me on the right.
+     The water under it all takes the taps and the sun's button, so only the links catch the pointer */
+  main {
+    --fs: clamp(4.5rem, min(9.5vw, 17vh), 12rem);                 /* the heading's size; the koi and its circle grow with it */
+    --gap: calc(var(--fs) * .75);                                  /* between the heading and the words (the koi's lane); the pair is centred */
+    position: relative; z-index: 2; box-sizing: border-box; min-height: 100vh; min-height: 100svh;
+    max-width: 1720px; margin: 0 auto; padding: clamp(76px, 11vh, 128px) clamp(24px, 5vw, 104px) clamp(36px, 7vh, 88px);
+    display: grid; grid-template-columns: auto minmax(0, 34rem); justify-content: center; column-gap: var(--gap); align-items: center;
+    pointer-events: none;
+  }
+  .stage { align-self: stretch; display: grid; place-items: center; }
+  .mark { position: relative; top: calc(var(--fs) * .05); }   /* (so the words sit level with the middle of the words beside them) */
+  h1 { position: relative; font-size: var(--fs); white-space: nowrap; }
+  /* faint rings spreading slowly round the heading, as round something resting on the water: a bright crest, a soft shade under it */
+  .ring { position: absolute; inset: -.32em -.42em; font-size: var(--fs); border-radius: 50%; opacity: 0;
+          border: 1.5px solid var(--ring); box-shadow: 0 2px 0 -1px color-mix(in srgb, var(--shade) 12%, transparent);
+          animation: ring 13.5s linear infinite; }
+  .ring:nth-child(2) { animation-delay: -4.5s; }
+  .ring:nth-child(3) { animation-delay: -9s; }
+  @keyframes ring { from { transform: scale(.82); opacity: 0; } 22% { opacity: .5; } 80%, to { transform: scale(1.38); opacity: 0; } }
+
+  .info { pointer-events: auto; max-width: 34rem; }
+  .info:not(.ready) { visibility: hidden; }       /* until its words are in: about.json, or the copy in the script if that fails */
+  .hi { margin: 0; font: 400 clamp(2.1rem, min(3.05vw, 5.4vh), 3.75rem)/1.02 "Instrument Serif", "Iowan Old Style", Georgia, serif; letter-spacing: -.015em; }
+  .lines { margin-top: clamp(12px, 2.2vh, 22px); font-size: clamp(15px, 1.2vw, 18px); line-height: 1.5; letter-spacing: .03em; opacity: var(--soft); }
+  .lines p { margin: 0; text-wrap: pretty; }
+  .lines p + p { margin-top: .5em; }
+  /* the way to the work: the one pill that glows a little */
+  .go { display: flex; width: fit-content; margin-top: clamp(22px, 4vh, 40px); font-size: clamp(14px, 1.1vw, 17px); padding: .95em 1.7em;
+        box-shadow: 0 0 0 1px var(--ring), 0 0 20px 2px var(--glow), 0 4px 18px var(--pill-drop), inset 0 1px 0 var(--pill-hi); }
+  .contact { margin-top: clamp(14px, 2.4vh, 22px); display: flex; flex-wrap: wrap; gap: 10px; }
+
+  /* phones, and tall narrow screens: stacked, the heading and the koi on top, the words below (it may scroll) */
+  @media (max-width: 860px), (max-aspect-ratio: 4/5) {
+    main { --fs: clamp(4.25rem, 18vmin, 8.5rem); grid-template-columns: 1fr; align-content: start; padding-top: clamp(64px, 8vh, 96px); text-align: center; }
+    .stage { min-height: calc(var(--fs) * 4.3); }
+    .mark { top: 0; margin-bottom: calc(var(--fs) * .5); }   /* room below the words for their reflection (drawn with the water) */
+    .info { margin: 0 auto; }
+    .go { margin-left: auto; margin-right: auto; }
+    .contact { justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ring { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="c" aria-hidden="true"></canvas>
+<a class="pill back" href="/">back to the pond</a>
+<main>
+  <div class="stage">
+    <div class="mark">
+      <i class="ring" aria-hidden="true"></i><i class="ring" aria-hidden="true"></i><i class="ring" aria-hidden="true"></i>
+      <h1>about <span class="name">me</span></h1>
+    </div>
+  </div>
+  <section class="info" aria-label="about imane">
+    <p class="hi"></p>
+    <div class="lines"></div>
+    <a class="pill go" href="/work"></a>
+    <nav class="contact" aria-label="contact"></nav>
+  </section>
+</main>
+<script type="module">
+// ---------- the words on the right come from about.json (edit them there). If it can't be loaded, this copy of it is shown
+// instead (keep it roughly in step; it's only the safety net) ----------
+const FALLBACK = {
+  hi: 'imane briki.',
+  lines: [
+    '20-year-old AI for IoT master’s student from algeria, with a bachelor’s in computer systems engineering. i’m passionate about building cool things and creating solutions that actually solve problems. hit me up for a project!',
+  ],
+  work: { label: 'see my work', href: '/work' },
+  contact: [{ label: 'email', href: '#' }, { label: 'github', href: '#' }, { label: 'linkedin', href: '#' }, { label: 'cv', href: '#' }],
+};
+const info = document.querySelector('.info');
+let relayout = () => {};                                  // (the pond's: the page may have moved under the heading)
+function make(tag, cls, text, href) {
+  const e = document.createElement(tag);
+  e.className = cls; e.textContent = text;
+  if (href !== undefined) e.href = href;
+  return e;
+}
+function render(c) {
+  info.querySelector('.hi').textContent = c.hi;
+  info.querySelector('.lines').replaceChildren(...c.lines.map(t => make('p', '', t)));
+  Object.assign(info.querySelector('.go'), { textContent: c.work.label, href: c.work.href });
+  info.querySelector('.contact').replaceChildren(...c.contact.map(l => make('a', 'pill', l.label, l.href)));
+  info.classList.add('ready');
+  relayout();
+}
+fetch('/about/about.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(render)
+  .catch(() => render(FALLBACK));                         // (also if the file loads but is missing a part)
+
+// ---------- the water, the black koi circling the heading, and the heading's reflection (started once the page has first painted:
+// setting up WebGL can keep a slow phone from showing anything for a second or more, and the words never wait for it) ----------
+const { createPond, art, painted } = await import('/pond/pond.js');
+await painted;
+const pond = createPond(document.getElementById('c'));
+if (pond) {
+  const { gl, addDrop, addLine } = pond;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let TS = reduce.matches ? .25 : 1;                      // reduced motion: the water's own slow life at a quarter speed, as on the other pages
+  reduce.addEventListener('change', e => TS = e.matches ? .25 : 1);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random()*(b - a);
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const h1 = document.querySelector('h1'), nameEl = h1.querySelector('.name');
+  const main = document.querySelector('main'), stacked = matchMedia('(max-width: 860px), (max-aspect-ratio: 4/5)');
+
+  const koi = { x: 0, y: 0, av: 0, sp: 0, bank: 0, phase: 0, burst: 0, beat: .7, alpha: 1, wakeIn: 0, swim: 0,
+                sheen: 1,                                // the black koi: a moonlit sheen by night, so it stays visible on the dark water
+                th: .3*Math.PI };                        // where on its circle it starts (lower right): where it rests with reduced motion
+
+  // ---------- where things lie, in page px (so they ride along when a phone scrolls): the heading's words and their water line,
+  // the reflection under them and the koi's circle round them. Measured again on resize, once the fonts and the koi are in ----------
+  const G = {};
+  const words = document.createElement('canvas'), wc = words.getContext('2d'), wordsTex = gl.createTexture();
+  function measure() {
+    const sy = scrollY, range = new Range(), box = n => { range.selectNodeContents(n); return range.getBoundingClientRect(); };
+    const a = box(h1.firstChild), m = box(nameEl), nb = nameEl.getBoundingClientRect(), cs = getComputedStyle(h1), fs = parseFloat(cs.fontSize);
+    // the words, drawn once into a texture just as the page sets them ("about" in red, "me" in green: the shader colours them)
+    const dpr = Math.min(devicePixelRatio || 1, 1.5), pad = Math.ceil(fs*.15);
+    const tl = Math.min(a.left, m.left), tr = Math.max(a.right, m.right), tt = Math.min(a.top, m.top), tb = Math.max(a.bottom, m.bottom);
+    const left = tl - pad, top = tt - pad, w = tr - tl + 2*pad, h = tb - tt + 2*pad;
+    words.width = Math.ceil(w*dpr); words.height = Math.ceil(h*dpr);
+    wc.setTransform(dpr, 0, 0, dpr, 0, 0); wc.textBaseline = 'alphabetic';
+    if ('letterSpacing' in wc) wc.letterSpacing = cs.letterSpacing;
+    wc.font = `400 ${fs}px ${cs.fontFamily}`;
+    const base = a.top + (wc.measureText(h1.firstChild.textContent).fontBoundingBoxAscent ?? .9*fs);   // their baseline
+    wc.fillStyle = '#f00'; wc.fillText(h1.firstChild.textContent.trim(), a.left - left, base - top);
+    wc.font = `italic 400 ${fs}px ${cs.fontFamily}`;
+    wc.fillStyle = '#0f0'; wc.fillText(nameEl.textContent, m.left - left, base - top);
+    gl.bindTexture(gl.TEXTURE_2D, wordsTex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    const water = base + .02*fs, len = .78*fs;           // the reflection: mirrored just under the baseline, fading out over this depth
+
+    // the koi's circle: round the words (centred on them), its fins clear of the letters, so its lower arcs sweep through the ends
+    // of the reflection; on screen, and its fins clear of the text (16px from its column beside, 10px above it when stacked).
+    // Where there's no room for that (beside the words on laptops; the narrowest phones) it passes under the ends of the heading,
+    // faded (swim, below). Its circle may be as round as the room allows, so it keeps its length on the tighter laps
+    const ar = koi.ar || .46, Lp = 2.4*fs, half = .5*Lp*ar, T = 1.15;   // (Lp: its length, where its circle has the room)
+    const wx = (tl + tr)/2, cy = (tt + base)/2, mr = main.getBoundingClientRect(), ir = info.getBoundingClientRect();
+    // wide enough to clear the letters and for its body to bend calmly; beside the words, its middle moves left of theirs when that
+    // makes the room (the words' right side is held by the text column). On phones it stays centred
+    const lo = 6 + half, up = stacked.matches ? innerWidth - 6 - half : ir.left - 16 - half;
+    const want = Math.max((tr - tl)/2 + half + 12, Lp/T);
+    const rx = Math.max(40, Math.min(want, stacked.matches ? Math.min(wx - lo, up - wx) : (up - lo)/2));
+    const cx = stacked.matches ? wx : clamp(wx, lo + rx, up - rx);
+    const ry = Math.max(40, Math.min(rx, cy - mr.top - 6 - half, (stacked.matches ? ir.top - 4 : mr.bottom) - cy - 6 - half));
+    // no longer than its tightest turn allows (its body bends through ~65° there at most), so it curves round the ends calmly
+    const L = Math.min(Lp, T*Math.min(rx, ry)**2/Math.max(rx, ry));
+    Object.assign(G, { L, H: L*ar, rx, ry, cx, cy: cy + sy, water: water + sy, len, tex: [left, top + sy, w, h], name: [nb.left, nb.width],
+                       text: [tl, tt + sy, tr, tb + sy] });
+  }
+  measure();
+  addEventListener('resize', measure);
+  relayout = measure;
+  document.fonts.load(`400 1em "Instrument Serif"`, 'about').then(() => document.fonts.load(`italic 400 1em "Instrument Serif"`, 'me')).then(measure, () => {});
+  pond.koiBody(koi, art('koi-ink'), measure);            // (its size comes from the picture)
+
+  // ---------- the koi: slow, calm laps round the heading, its body laid along the circle behind its head (the same bending body,
+  // swimming wave and fin flutter as on the other pages: pond.js). Reduced motion: it stays where it is, still ----------
+  const M = 24, angs = new Float32Array(M + 1), pts = new Float32Array((M + 1)*2);
+  function swim(dt, sy) {
+    const still = reduce.matches, s = koi.swim;
+    if (!still) koi.swim += dt;
+    // the circle breathes a little and its middle drifts, so no two laps are quite alike
+    const rx = G.rx*(1 + .035*Math.sin(s*.19)), ry = G.ry*(1 + .045*Math.sin(s*.23 + 1.3));
+    const cx = G.cx + .02*G.rx*Math.sin(s*.13), cy = G.cy - sy + .02*G.ry*Math.sin(s*.17 + 2);
+    const dir = th => Math.atan2(ry*Math.cos(th), -rx*Math.sin(th));               // its heading there, swimming clockwise
+    const per = th => Math.hypot(rx*Math.sin(th), ry*Math.cos(th)) || 1;          // px per radian of the circle there
+    const v = still ? 0 : G.L*.28*(1 + .15*Math.sin(s*.31));                      // about half a minute a lap
+    koi.th += v*dt/per(koi.th);
+    let th = koi.th;
+    for (let j = 0; j <= M; j++) {                                                 // nose to tail, back along the circle
+      if (j) for (let k = 0; k < 3; k++) th -= G.L/M/3/per(th);
+      const t = dir(th);
+      angs[j] = j ? angs[j - 1] + wrap(t - angs[j - 1]) : t;
+      pts[j*2] = cx + rx*Math.cos(th); pts[j*2 + 1] = cy + ry*Math.sin(th);
+    }
+    koi.spine = u => { const f = u*M, j = Math.min(M - 1, Math.floor(f)); return angs[j] + (angs[j + 1] - angs[j])*(f - j); };
+    const a0 = koi.a ?? angs[0];
+    koi.a = angs[0];
+    koi.x = pts[0] - Math.cos(koi.a)*.38*G.L; koi.y = pts[1] - Math.sin(koi.a)*.38*G.L;   // (pond.js puts the head .38 L ahead of this)
+    if (dt) koi.av += (wrap(koi.a - a0)/dt - koi.av)*Math.min(1, dt*4);
+    koi.bank += (clamp(koi.av*.5, -.55, .55) - koi.bank)*Math.min(1, dt*2.5);    // it leans into the curve
+    koi.sp = v;
+    if (!still) koi.phase += dt*(3 + v/G.L*11);
+
+    // it is always under the words (the water lies behind the page); where its body is under them it fades, so they stay clear
+    const [l, t, r, b] = G.text, mg = .2*G.H;
+    let under = false;
+    for (let j = 0; j <= M && !under; j += 2) { const x = pts[j*2], y = pts[j*2 + 1] + sy; under = x > l - mg && x < r + mg && y > t - mg && y < b + mg; }
+    koi.alpha += ((under ? .45 : 1) - koi.alpha)*Math.min(1, dt/TS*3);
+
+    // its wake: a small dab from the tail now and then; crossing the reflection, a stronger one from its head, so the words ripple
+    if (!still && koi.tailX !== undefined && (koi.wakeIn -= dt) <= 0) {
+      const [rl, , rw] = G.tex, wy = G.water - sy, hx = pts[0], hy = pts[1];
+      const onIt = hx > rl - .35*G.L && hx < rl + rw + .35*G.L && hy > wy - .2*G.L && hy < wy + G.len + .35*G.L;
+      addDrop(koi.tailX, koi.tailY, 7.5, 6);
+      if (onIt) addDrop(hx, hy, 7.5, 12);
+      koi.wakeIn = onIt ? rnd(.2, .3) : rnd(.35, .7);
+    }
+  }
+
+  // ---------- the heading's reflection: the words mirrored in the water under them, soft and faint, fading with depth. It is bent by
+  // the pond's own ripples (as the sun's reflection is), so the cursor, a tap or the koi passing tears it, and as the water calms it
+  // heals and reads again. In the page's colours (the mode's, as they fade); "me" in its drifting gradient ----------
+  const refl = (() => {
+    const { p, u } = pond.program(`#version 300 es
+uniform vec2 uRes; uniform vec4 uBox; out vec2 vP;
+void main(){ vP = uBox.xy + vec2(gl_VertexID & 1, gl_VertexID >> 1)*uBox.zw; vec2 p = vP/uRes*2. - 1.; gl_Position = vec4(p.x, -p.y, 0, 1); }`,
+      `#version 300 es
+precision highp float;
+uniform sampler2D uTex, uSim; uniform vec2 uCanvas, uName; uniform vec4 uRect; uniform vec3 uInk, uA, uB; uniform float uWater, uLen, uT, uShift;
+in vec2 vP; out vec4 o;
+void main(){
+  // the ripples' slope here, read as the water reads it (pond.js, y up)
+  vec2 suv = gl_FragCoord.xy / uCanvas, c2 = 2. / vec2(textureSize(uSim, 0));
+  vec2 g = vec2(texture(uSim, suv + vec2(c2.x, 0)).r - texture(uSim, suv - vec2(c2.x, 0)).r,
+                texture(uSim, suv + vec2(0, c2.y)).r - texture(uSim, suv - vec2(0, c2.y)).r) * .5;
+  float d = vP.y - uWater, k = d / uLen;
+  // mirrored about the water line and a touch shortened, a faint sway along it; the ripples move it as much as the sun's reflection
+  vec2 q = vec2(vP.x + .7*sin(d*.21 - uT*1.5)*smoothstep(0., 14., d), uWater - d*.94) + vec2(g.x, -g.y)*2.4;
+  vec4 t = texture(uTex, (q - uRect.xy) / uRect.zw, 1. + 2.2*k);                // softer further down
+  float a = t.r + t.g, f = fract((q.x - uName.x) / (2.*uName.y) - uShift);
+  vec3 col = mix(uInk, mix(uA, uB, 1. - abs(2.*f - 1.)), t.g / max(a, 1e-4));
+  a = min(a, 1.) * .3 * pow(max(1. - k, 0.), 1.5) * (.9 + .1*sin(d*.5 - uT*1.2));
+  o = vec4(col*a, a);
+}`);                                                       // (compiled in the background with the pond's; drawn once it's ready)
+    const vao = gl.createVertexArray(), root = document.documentElement;
+    const rgb = css => {                                  // a CSS colour → [r, g, b] 0…1 (the canvas normalises it)
+      wc.fillStyle = '#000'; wc.fillStyle = css.trim();
+      const v = wc.fillStyle;
+      return v[0] === '#' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)/255) : v.match(/[\d.]+/g).slice(0, 3).map(x => x/255);
+    };
+    return (sy, T, now) => {
+      if (!pond.ready()) return;
+      const cs = getComputedStyle(root), [l, t, w, h] = G.tex, still = reduce.matches;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.useProgram(p); gl.bindVertexArray(vao);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, pond.ripples()); gl.uniform1i(u.uSim, 1);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wordsTex); gl.uniform1i(u.uTex, 0);
+      gl.uniform2f(u.uRes, innerWidth, innerHeight); gl.uniform2f(u.uCanvas, gl.canvas.width, gl.canvas.height);
+      gl.uniform4f(u.uBox, l - 24, G.water - sy, w + 48, G.len);
+      gl.uniform4f(u.uRect, l, t - sy, w, h); gl.uniform2f(u.uName, ...G.name);
+      gl.uniform1f(u.uWater, G.water - sy); gl.uniform1f(u.uLen, G.len);
+      gl.uniform3fv(u.uInk, rgb(cs.getPropertyValue('--ink')));
+      gl.uniform3fv(u.uA, rgb(cs.getPropertyValue('--name-a'))); gl.uniform3fv(u.uB, rgb(cs.getPropertyValue('--name-b')));
+      gl.uniform1f(u.uT, still ? 0 : T); gl.uniform1f(u.uShift, still ? 0 : now/12000 % 1);   // (12 s: the heading's own drift)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    };
+  })();
+
+  // ---------- the pointer stirs the water and a tap splashes, as on the other pages; the odd drop falls on its own, never on the
+  // reflection (it's left to the koi and the cursor, and reads between their visits). Reduced motion: none of it ----------
+  let prev = null;
+  addEventListener('pointermove', e => {
+    if (!reduce.matches && prev && e.timeStamp - prev.t < 200) {
+      const d = Math.hypot(e.clientX - prev.x, e.clientY - prev.y);
+      if (d >= 2) addLine(prev.x, prev.y, e.clientX, e.clientY, 4.5, -2.2*clamp(.35*d, 4, 16));
+    }
+    prev = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  });
+  addEventListener('pointerdown', e => { if (!reduce.matches && !e.target.closest('a')) addDrop(e.clientX, e.clientY, 13.5, 240); });
+  function rain(sy) {
+    const x = rnd(0, innerWidth), y = rnd(0, innerHeight), [l, , w] = G.tex, wy = G.water - sy;
+    if (x > l - 160 && x < l + w + 160 && y > wy - G.len - 200 && y < wy + G.len + 160) return;
+    addDrop(x, y, 4.5, 70);
+  }
+
+  // a few pearl-white lotus petals adrift (no pink blush)
+  const petals = Array.from({ length: 8 }, () => ({ x: rnd(0, innerWidth), y: rnd(0, innerHeight), rot: rnd(0, 6.3), spin: rnd(-.15, .15),
+                                                     size: rnd(10, 15), tint: rnd(-.15, .2), ph: rnd(0, 6.3) }));
+
+  let T = 0, last = performance.now(), rainIn = 1;
+  pond.run(function frame(now) {                                         // (paused while the tab is hidden)
+    const dt = Math.min(.05, (now - last)/1000)*TS, sy = scrollY; last = now; T += dt;
+    if (!reduce.matches && (rainIn -= dt) <= 0) { rain(sy); rainIn = rnd(.9, 2.4); }
+    swim(dt, sy);
+    if (koi.ready) pond.buildMesh(koi, G.L, G.H);
+    pond.drawWater(dt, T, koi.ready ? [koi] : []);
+    refl(sy, T, now);
+    for (const q of petals) {
+      q.x += (5 + 3*Math.sin(T*.07 + q.ph))*dt; q.y += 2.5*Math.sin(T*.05 + q.ph*1.7)*dt; q.rot += (q.spin + .05*Math.sin(T*.3 + q.ph))*dt;
+      if (q.x > innerWidth + 20) q.x = -20;
+    }
+    pond.drawPetals(petals);
+    pond.drawTop(T);
+  });
+}
+</script>
+</body>
+</html>

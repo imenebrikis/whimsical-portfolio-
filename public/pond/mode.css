@@ -49,4 +49,7 @@
 /* light text by night keeps a soft dark halo, so a pale petal or koi passing under it never washes it out */
 :root[data-mode=night] :is(h1, p) { filter: drop-shadow(0 0 .3em var(--halo)); }
 h1, p { transition: filter 2s ease-in-out; }
-@media (prefers-reduced-motion: reduce) { :root, h1, p { transition: none; } }
+/* the water (every page's canvas#c) fades in over the page's gradient once its first frame is drawn (pond.js adds .on) */
+#c { opacity: 0; transition: opacity .9s ease-out; }
+#c.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { :root, h1, p, #c { transition: none; } }

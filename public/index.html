@@ -6,13 +6,20 @@
 <title>hi, i'm imane</title>
 <meta name="description" content="imane's little pond: my work and a bit about me.">
 <link rel="icon" href="data:,">
+<link rel="modulepreload" href="/pond/pond.js">
+<link rel="preload" href="/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/pond/mode.css">
 <script src="/pond/mode.js"></script>
-<link rel="preload" href="/pond/koi-ghost.webp" as="image">
-<link rel="preload" href="/pond/koi-ink.webp" as="image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500&display=swap">
+<!-- the koi pictures, phone-sized on phones (the same test as pond.js's art()) -->
+<link rel="preload" href="/pond/sm/koi-ghost.webp" as="image" media="(max-width: 699px)">
+<link rel="preload" href="/pond/sm/koi-ink.webp" as="image" media="(max-width: 699px)">
+<link rel="preload" href="/pond/koi-ghost.webp" as="image" media="(min-width: 700px)">
+<link rel="preload" href="/pond/koi-ink.webp" as="image" media="(min-width: 700px)">
+<!-- with WebGL the pills ride on their koi: kept out of the layout from the start, so they never jump there from under the text -->
+<script>if (window.WebGL2RenderingContext) document.documentElement.classList.add('live');</script>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; }
   html { touch-action: none; -webkit-tap-highlight-color: transparent; }
@@ -80,11 +87,11 @@
   </nav>
 </main>
 <script type="module">
-import { createPond } from '/pond/pond.js';
+import { createPond, art } from '/pond/pond.js';
 (() => {
 const canvas = document.getElementById('c');
 const pond = createPond(canvas);       // the shared water, ripples, koi bodies and petals (public/pond/pond.js)
-if (!pond) return; // ponytail: no WebGL2 → static gradient + pills under the text (CSS default)
+if (!pond) return document.documentElement.classList.remove('live');   // ponytail: no WebGL2 → static gradient + pills under the text
 const { addLine, addDrop } = pond;
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -97,22 +104,24 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const startAngle = rnd(0, Math.PI*2);
-function makeKoi(src, label, i) {
+function makeKoi(name, ar, label, i) {
   // start on opposite sides of the centre (random axis), facing round rather than at each other
   const sa = startAngle + i*Math.PI;
   const k = { i, label, ready: false, x: W()*(.5 + .32*Math.cos(sa)), y: H()*(.5 + .3*Math.sin(sa)), a: sa + Math.PI/2, av: 0, sp: 0, bank: 0,
               tx: 0, ty: 0, tLeft: 0, phase: rnd(0,6), burst: 0 };
-  pond.koiBody(k, src, () => { label.style.visibility = 'visible'; });
+  // ar: its picture's shape, known ahead, so it swims and its label shows from the first frame; the koi fades in once its picture is
+  // in (and the water is up). The picture's own shape replaces it then
+  pond.koiBody(k, art(name));
+  k.ar = ar;
   for (const ev of ['pointerenter', 'focus']) label.addEventListener(ev, () => k.hold = true);
   for (const ev of ['pointerleave', 'blur'])  label.addEventListener(ev, () => k.hold = false);
   return k;
 }
 const koi = [
-  makeKoi('/pond/koi-ghost.webp', document.getElementById('work'), 0),
-  makeKoi('/pond/koi-ink.webp',   document.getElementById('about'), 1),
+  makeKoi('koi-ghost', 494/1200, document.getElementById('work'), 0),
+  makeKoi('koi-ink',   549/1200, document.getElementById('about'), 1),
 ];
 koi[1].sheen = 1;                      // the black koi: a moonlit sheen by night, so it stays visible on the dark water
-document.body.classList.add('live');
 
 let T = 0;
 
@@ -286,8 +295,7 @@ function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000) * TS; last = now;
   T += dt; scatterLeft -= dt;
   if ((rainIn -= dt) <= 0) { addDrop(rnd(0, W()), rnd(0, H()), 4.5, 70); rainIn = rnd(.9, 2.4); }   // the odd drop falls on its own
-  const live = koi.filter(k => k.ready);
-  for (const k of live) step(k, koi[1 - k.i], dt), pond.buildMesh(k, ...sizeOf(k));
+  for (const k of koi) step(k, koi[1 - k.i], dt), pond.buildMesh(k, ...sizeOf(k));
   pond.drawWater(dt, T, [koi[1], koi[0]].filter(k => k.ready));   // black koi drawn first, so it passes under the white one
 
   stepPetals(dt);
@@ -298,7 +306,7 @@ function frame(now) {
   // Of the two sides, take the one that stays on screen and clear of the heading, the other label and the other koi.
   const pad = 8, t = textBox;
   const overText = (x, y, k) => x + k.lw > t.left - pad && x - k.lw < t.right + pad && y + k.lh > t.top - pad && y - k.lh < t.bottom + pad;
-  for (const k of live) {
+  for (const k of koi) {
     const o = koi[1 - k.i];
     if (!k.lw) { k.lw = k.label.offsetWidth / 2; k.lh = k.label.offsetHeight / 2; }
     if (k.held && k.lx !== undefined) { k.label.style.transform = `translate3d(${k.lx}px, ${k.ly}px, 0) translate(-50%, -50%)`; continue; }   // held: still
@@ -329,10 +337,10 @@ function frame(now) {
       }
     }
     k.label.style.transform = `translate3d(${k.lx}px, ${k.ly}px, 0) translate(-50%, -50%)`;
+    if (!k.shown) k.shown = k.label.style.visibility = 'visible';  // (placed: shown from the first frame)
   }
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+pond.run(frame);                       // (paused while the tab is hidden)
 })();
 </script>
 </body>
